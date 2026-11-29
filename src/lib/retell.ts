@@ -3,6 +3,7 @@
 // feedback" da aba Notes lê o que ele escreveu. Funções puras: o texto do bloco, o
 // rótulo do trecho e a extração do último reconto.
 import type { VocabularyItem } from '../types'
+import { formatClock } from './videoTranscript'
 import { itemsToSend, normalizeTerm } from './vocabulary'
 
 // O que se usa no reconto: os itens marcados ou, sem marca, os novos; só palavra e
@@ -28,9 +29,16 @@ export function retellWords(items: VocabularyItem[], selectedIds: ReadonlySet<st
 
 // "p. 42" ou "p. 42–43" no PDF, pela menor e a maior página dos itens; no EPUB, o
 // capítulo do primeiro item, sem o percentual ("Chapter 3, 41%" dá "Chapter 3"; um
-// rótulo que é só o percentual fica como está).
-export function retellRangeLabel(items: VocabularyItem[], format: 'pdf' | 'epub'): string {
+// rótulo que é só o percentual fica como está); no vídeo, "12:10" ou "12:10–17:30",
+// pelo menor e o maior tempo das âncoras.
+export function retellRangeLabel(items: VocabularyItem[], format: 'pdf' | 'epub' | 'video'): string {
   if (items.length === 0) return ''
+  if (format === 'video') {
+    const times = items.map((item) => (item.anchor.format === 'video' ? item.anchor.t : item.page))
+    const first = formatClock(Math.min(...times))
+    const last = formatClock(Math.max(...times))
+    return first === last ? first : `${first}–${last}`
+  }
   if (format === 'pdf') {
     const pages = items.map((item) => item.page)
     const first = Math.min(...pages)

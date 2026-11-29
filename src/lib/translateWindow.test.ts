@@ -318,3 +318,37 @@ describe('reflowHeight, the single adjustment at the end of the translation', ()
     expect(reflowHeight({ top: 900, height: 100 }, 300, { y: 400 }, VIEWPORT).maxHeight).toBe(0)
   })
 })
+
+describe('a top limit (the video player and its controls stay uncovered)', () => {
+  const MIN_TOP = 400
+
+  it('clampToViewport pushes a saved window below the limit and shortens it to fit', () => {
+    expect(clampToViewport(GEOMETRY, VIEWPORT, MIN_TOP)).toEqual({ ...GEOMETRY, top: MIN_TOP, height: 360 })
+    expect(clampToViewport({ ...GEOMETRY, top: 0, height: 600 }, VIEWPORT, MIN_TOP)).toEqual({
+      ...GEOMETRY,
+      top: MIN_TOP,
+      height: 800 - WINDOW_MARGIN_PX - MIN_TOP,
+    })
+  })
+
+  it('applyMove stops at the limit, not at the top edge of the app window', () => {
+    expect(applyMove({ ...GEOMETRY, top: 420, height: 300 }, 0, -300, VIEWPORT, MIN_TOP)).toMatchObject({
+      top: MIN_TOP,
+    })
+  })
+
+  it('applyResize north does not pass the limit', () => {
+    const start = { ...GEOMETRY, top: 450, height: 300 }
+    expect(applyResize(start, 'n', 0, -200, VIEWPORT, MIN_TOP)).toEqual({ ...start, top: MIN_TOP, height: 350 })
+  })
+
+  it('reflowHeight of a window above the selection gives up the top only down to the limit', () => {
+    const result = reflowHeight({ top: 500, height: 180 }, 460, { y: 700 }, VIEWPORT, MIN_TOP)
+    // A base está em 680: sobram 680 − 400.
+    expect(result).toEqual({ top: MIN_TOP, maxHeight: 680 - MIN_TOP })
+  })
+
+  it('a limit above the margin changes nothing', () => {
+    expect(clampToViewport({ ...GEOMETRY, top: -30 }, VIEWPORT, 0)).toMatchObject({ top: WINDOW_MARGIN_PX })
+  })
+})

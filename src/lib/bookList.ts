@@ -36,15 +36,18 @@ export interface BookChoice {
   linkedElsewhere: boolean
 }
 
-// A lista do seletor de livros da nota `noteId`.
+// A lista do seletor de livros da nota `noteId`. Os vídeos ficam de fora: a nota
+// Paper se liga a um livro.
 export function bookChoices(
   books: Book[],
   filter: string,
   links: ReaderNoteLinks,
   noteId: string,
 ): BookChoice[] {
-  return filterBooks(books, filter).map((book) => ({
-    book,
-    linkedElsewhere: isLinkedToOtherNote(links[book.id], noteId),
-  }))
+  return filterBooks(books, filter)
+    .filter((book) => book.format !== 'video')
+    .map((book) => ({
+      book,
+      linkedElsewhere: isLinkedToOtherNote(links[book.id], noteId),
+    }))
 }

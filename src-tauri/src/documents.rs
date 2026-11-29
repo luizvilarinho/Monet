@@ -328,8 +328,9 @@ fn open_doc_db(app: &AppHandle) -> Result<Connection, String> {
     )
     .map_err(|e| format!("failed to create mincer table: {}", e))?;
 
-    // Marcas por item do Mincer (novo até abrir, enviado a um caderno). ALTER
-    // guardado: só adiciona as colunas que faltam.
+    // Marcas por item do Mincer (novo até abrir, enviado a um caderno) e o
+    // estado do item de estudo de vídeo (`study`, JSON de mincer/study.rs).
+    // ALTER guardado: só adiciona as colunas que faltam.
     let mincer_cols: Vec<String> = {
         let mut stmt = conn
             .prepare("PRAGMA table_info(mincer_items)")
@@ -344,6 +345,7 @@ fn open_doc_db(app: &AppHandle) -> Result<Connection, String> {
     for (col, ddl) in [
         ("unseen", "INTEGER NOT NULL DEFAULT 0"),
         ("sent_to_notebook_at", "INTEGER"),
+        ("study", "TEXT"),
     ] {
         if !mincer_cols.iter().any(|c| c == col) {
             conn.execute_batch(&format!("ALTER TABLE mincer_items ADD COLUMN {} {};", col, ddl))

@@ -4,6 +4,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import type { MincerJobState } from '../../hooks/useMincerJob'
 import type { useConfirm } from '../../hooks/useConfirm'
 import type { SettingsSection } from '../Settings/SettingsModal'
+import { addVideoToLibrary, type AddVideoResult } from '../../lib/videoStudy'
 import {
   formatElapsed,
   getTranscriptionModel,
@@ -56,6 +57,9 @@ interface MincerNewProps {
   // Só recarrega o histórico (Start de vários arquivos com falha parcial).
   onQueued: () => void
   onOpenSettings: (section: SettingsSection) => void
+  // "Study in Library" da aba YouTube: o vídeo vai para o Library, não para o histórico.
+  onOpenLibrary: () => void
+  onOpenBook: (bookId: string) => void
 }
 
 // Rascunho da tela New: sobrevive à troca de modo (a tela é desmontada), não
@@ -65,6 +69,7 @@ const draft = {
   filePaths: [] as string[],
   text: '',
   youtubeUrl: '',
+  youtubeStudy: false,
   webUrl: '',
   webCapture: false,
   recordTitle: '',
@@ -179,6 +184,8 @@ export function MincerNew({
   onStarted,
   onQueued,
   onOpenSettings,
+  onOpenLibrary,
+  onOpenBook,
 }: MincerNewProps) {
   const [mode, setMode] = useState<Mode>(() => (job.recording ? 'record' : draft.mode))
   const [summary, setSummary] = useState<SummarySettings>(() => loadSummarySettings(mode))
@@ -192,6 +199,8 @@ export function MincerNew({
   const titleFromStatusRef = useRef(job.recording)
   const [text, setText] = useState(draft.text)
   const [youtubeUrl, setYoutubeUrl] = useState(draft.youtubeUrl)
+  const [youtubeStudy, setYoutubeStudy] = useState(draft.youtubeStudy)
+  const [libraryResult, setLibraryResult] = useState<AddVideoResult | null>(null)
   const [webUrl, setWebUrl] = useState(draft.webUrl)
   const [webCapture, setWebCapture] = useState(draft.webCapture)
   const [busy, setBusy] = useState(false)
@@ -207,8 +216,8 @@ export function MincerNew({
   const summaryModel = resolveSummaryModel()
 
   useEffect(() => {
-    Object.assign(draft, { mode, filePaths, text, youtubeUrl, webUrl, webCapture })
-  }, [mode, filePaths, text, youtubeUrl, webUrl, webCapture])
+    Object.assign(draft, { mode, filePaths, text, youtubeUrl, youtubeStudy, webUrl, webCapture })
+  }, [mode, filePaths, text, youtubeUrl, youtubeStudy, webUrl, webCapture])
 
   // O título digitado antes do Start fica no rascunho; o da gravação em curso,
   // não (a próxima gravação começa sem título).
@@ -264,6 +273,7 @@ export function MincerNew({
   function changeMode(next: Mode) {
     setMode(next)
     setError(null)
+    setLibraryResult(null)
     setSummary((prev) => ({ ...prev, presetId: loadPresetForTab(next) }))
   }
 
@@ -359,8 +369,10 @@ export function MincerNew({
   }, [job.recording])
 
   const hasMediaFile = mode === 'file' && filePaths.some((p) => !isTextFile(p))
-  const needsTranscription = hasMediaFile || mode === 'record' || mode === 'youtube'
-  const needsSummary = !(mode === 'web' && webCapture)
+  // "Study in Library" não transcreve nem resume no Mincer: sem modelos nem chave.
+  const studyInLibrary = mode === 'youtube' && youtubeStudy
+  const needsTranscription = hasMediaFile || mode === 'record' || (mode === 'youtube' && !youtubeStudy)
+  const needsSummary = !(mode === 'web' && webCapture) && !studyInLibrary
   // Na aba File sem arquivo ainda não se sabe se haverá áudio.
   const showsTranscriptionModel = needsTranscription || (mode === 'file' && filePaths.length === 0)
   const missingTranscription = needsTranscription && !transcriptionModel
@@ -393,6 +405,17 @@ export function MincerNew({
 
   function start(kind: MincerKind, input: { source?: string; text?: string }, reset: () => void) {
     void run(() => mincerStart({ kind, ...input, options: buildOptions() }), reset)
+  }
+
+  // O item de estudo não entra no histórico: nada é selecionado, o resultado fica na tela.
+  async function handleAddToLibrary() {
+    setBusy(true)
+    setError(null)
+    setLibraryResult(null)
+    const result = await addVideoToLibrary(youtubeUrl)
+    if (result.ok) setYoutubeUrl('')
+    setLibraryResult(result)
+    setBusy(false)
   }
 
   async function handlePickFiles() {
@@ -605,13 +628,38 @@ export function MincerNew({
         )}
 
         {mode === 'youtube' && (
-          <input
-            className={styles.input}
-            value={youtubeUrl}
-            onChange={(e) => setYoutubeUrl(e.target.value)}
-            placeholder="https://www.youtube.com/watch?v=…"
-            spellCheck={false}
-          />
+          <>
+            <input
+              className={styles.input}
+              value={youtubeUrl}
+              onChange={(e) => setYoutubeUrl(e.target.value)}
+              placeholder="https://www.youtube.com/watch?v=…"
+              spellCheck={false}
+            />
+            <div className={styles.segmented} role="radiogroup" aria-label="YouTube action">
+              {[false, true].map((study) => (
+                <button
+                  key={String(study)}
+                  type="button"
+                  role="radio"
+                  aria-checked={youtubeStudy === study}
+                  className={youtubeStudy === study ? styles.segmentActive : styles.segment}
+                  onClick={() => {
+                    setYoutubeStudy(study)
+                    setError(null)
+                    setLibraryResult(null)
+                  }}
+                >
+                  {study ? 'Study in Library' : 'Summarize'}
+                </button>
+              ))}
+            </div>
+            {youtubeStudy && (
+              <p className={shared.muted}>
+                Adds the video to the Library with its transcript, synced to the video. Nothing is summarized.
+              </p>
+            )}
+          </>
         )}
 
         {mode === 'web' && (
@@ -736,11 +784,13 @@ export function MincerNew({
               </button>
             ))}
           {mode === 'youtube' &&
-            renderPrimary(
-              'Transcribe & summarize',
-              () => start('youtube', { source: youtubeUrl.trim() }, () => setYoutubeUrl('')),
-              !youtubeUrl.trim()
-            )}
+            (youtubeStudy
+              ? renderPrimary('Add to Library', () => void handleAddToLibrary(), !youtubeUrl.trim())
+              : renderPrimary(
+                  'Transcribe & summarize',
+                  () => start('youtube', { source: youtubeUrl.trim() }, () => setYoutubeUrl('')),
+                  !youtubeUrl.trim()
+                ))}
           {mode === 'web' &&
             renderPrimary(
               webCapture ? 'Capture text' : 'Summarize page',
@@ -756,6 +806,32 @@ export function MincerNew({
           <p className={shared.muted}>Another item is processing — this one will wait in the queue.</p>
         )}
         {error && <p className={`${shared.error} ${styles.errorText}`}>{error}</p>}
+        {libraryResult &&
+          (libraryResult.ok ? (
+            <p className={shared.muted} role="status">
+              Added to the Library. It will be ready there in a moment.
+              {libraryResult.fromPlaylist && ' Only this video was added, not the playlist.'}{' '}
+              <button type="button" className={shared.linkButton} onClick={onOpenLibrary}>
+                Open Library
+              </button>
+            </p>
+          ) : (
+            <p className={shared.error} role="alert">
+              {libraryResult.message}
+              {libraryResult.openBookId && (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    className={shared.linkButton}
+                    onClick={() => onOpenBook(libraryResult.openBookId!)}
+                  >
+                    Open
+                  </button>
+                </>
+              )}
+            </p>
+          ))}
       </div>
     </div>
   )

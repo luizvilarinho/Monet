@@ -17,6 +17,7 @@ import {
   folderConversationIds,
   type ChatMessage,
   type ChatConversation,
+  type ChatFolderScope,
   type ChatTimings,
 } from '../../hooks/useChat'
 import { announceAppendedBlock } from '../../hooks/useBookQuotes'
@@ -124,6 +125,11 @@ interface ReaderChatPanelProps {
   // que o chat está pronto e avisa em `onPendingSendConsumed`.
   pendingSend?: { text: string } | null
   onPendingSendConsumed?: () => void
+  // O que está aberto no leitor: os textos do painel falam em "book" (padrão) ou
+  // em "video", que não tem página nem grifos.
+  sourceNoun?: 'book' | 'video'
+  // Nomes da fonte e do texto no contexto enviado (ver readerContext.ts).
+  contextLabels?: { source: string; text: string }
 }
 
 export function ReaderChatPanel({
@@ -150,7 +156,16 @@ export function ReaderChatPanel({
   teacher,
   pendingSend,
   onPendingSendConsumed,
+  sourceNoun = 'book',
+  contextLabels,
 }: ReaderChatPanelProps) {
+  const isVideo = sourceNoun === 'video'
+  const sourceTitle = isVideo ? 'Video' : 'Book'
+  // A pasta de chat do item; a de um vídeo nasce com o system prompt de vídeo.
+  const chatScope = useMemo<ChatFolderScope>(
+    () => ({ kind: 'book', id: book.id, title: book.title, ...(book.format === 'video' ? { format: 'video' } : {}) }),
+    [book.id, book.title, book.format],
+  )
   const [models, setModels] = useState<AiModel[]>([])
   const [modelsLoading, setModelsLoading] = useState(false)
   const [modelsError, setModelsError] = useState<string | null>(null)
@@ -306,7 +321,7 @@ export function ReaderChatPanel({
   useEffect(() => {
     if (startedRef.current) return
     startedRef.current = true
-    const folderId = ensureScopedFolder({ kind: 'book', id: book.id, title: book.title })
+    const folderId = ensureScopedFolder(chatScope)
     setBookFolderId(folderId)
     const folder = folders.find((f) => f.id === folderId)
     const convs = folder
@@ -321,8 +336,7 @@ export function ReaderChatPanel({
       startAssistantConversation(folderId)
     }
   }, [
-    book.id,
-    book.title,
+    chatScope,
     conversations,
     folders,
     ensureScopedFolder,
@@ -336,9 +350,9 @@ export function ReaderChatPanel({
   useEffect(() => {
     if (!startedRef.current) return
     if (bookFolderId && folders.some((f) => f.id === bookFolderId)) return
-    const folderId = ensureScopedFolder({ kind: 'book', id: book.id, title: book.title })
+    const folderId = ensureScopedFolder(chatScope)
     setBookFolderId(folderId)
-  }, [folders, bookFolderId, book.id, book.title, ensureScopedFolder])
+  }, [folders, bookFolderId, chatScope, ensureScopedFolder])
 
   // Recuperação mid-session: apagar a pasta/conversa ativa derruba o activeId
   // para null (modo detached) — inicia um rascunho novo já apontando para a
@@ -350,13 +364,12 @@ export function ReaderChatPanel({
     }
     if (!hadConversationRef.current) return
     hadConversationRef.current = false
-    const folderId = ensureScopedFolder({ kind: 'book', id: book.id, title: book.title })
+    const folderId = ensureScopedFolder(chatScope)
     setBookFolderId(folderId)
     startAssistantConversation(folderId)
   }, [
     activeId,
-    book.id,
-    book.title,
+    chatScope,
     ensureScopedFolder,
     startAssistantConversation,
   ])
@@ -438,7 +451,7 @@ export function ReaderChatPanel({
     if (override === undefined ? !canSend : !ready) return
     // Idempotente; recria a pasta (e refresca o ref usado pelo fallback do
     // send) caso ela tenha sido apagada em outra janela durante a sessão.
-    ensureScopedFolder({ kind: 'book', id: book.id, title: book.title })
+    ensureScopedFolder(chatScope)
     const text = override ?? draft
     if (override === undefined) setDraft('')
     // Contexto montado NO MOMENTO do envio: cada envio usa a página e os
@@ -454,6 +467,7 @@ export function ReaderChatPanel({
       positionLabel,
       highlightLabel,
       teacherBlock: teacherOn ? teacher?.block : undefined,
+      labels: contextLabels,
     })
     void send(text, undefined, undefined, { ephemeralContext })
   }
@@ -483,7 +497,7 @@ export function ReaderChatPanel({
     <aside
       className={open ? styles.panel : `${styles.panel} ${styles.panelHidden}`}
       style={{ width }}
-      aria-label="Book chat"
+      aria-label={`${sourceTitle} chat`}
     >
       <div className={styles.resizeHandle} onMouseDown={onResizeMouseDown} />
       <div className={styles.header}>
@@ -501,8 +515,8 @@ export function ReaderChatPanel({
           <button
             type="button"
             className={styles.iconBtn}
-            aria-label="Book documents"
-            title="Book documents"
+            aria-label={`${sourceTitle} documents`}
+            title={`${sourceTitle} documents`}
             onClick={() => setDocsOpen(true)}
           >
             <Files size={14} />
@@ -510,8 +524,8 @@ export function ReaderChatPanel({
           <button
             type="button"
             className={styles.iconBtn}
-            aria-label="Book memory"
-            title="Book memory"
+            aria-label={`${sourceTitle} memory`}
+            title={`${sourceTitle} memory`}
             onClick={() => setMemoryOpen(true)}
           >
             <Brain size={14} />
@@ -581,11 +595,7 @@ export function ReaderChatPanel({
           onClick={() => {
             // Ensure devolve o id fresco (recria a pasta se foi apagada em
             // outra janela) e o rascunho nasce vinculado a ela.
-            const folderId = ensureScopedFolder({
-              kind: 'book',
-              id: book.id,
-              title: book.title,
-            })
+            const folderId = ensureScopedFolder(chatScope)
             setBookFolderId(folderId)
             startAssistantConversation(folderId)
           }}
@@ -607,7 +617,7 @@ export function ReaderChatPanel({
 
       {apiKeyChecked && !hasApiKey && (
         <div className={styles.keyBanner} role="alert">
-          <span>Add your OpenRouter key in Settings to chat about this book.</span>
+          <span>Add your OpenRouter key in Settings to chat about this {sourceNoun}.</span>
           <button type="button" className={styles.keyBannerBtn} onClick={onOpenSettings}>
             Open Settings
           </button>
@@ -618,8 +628,9 @@ export function ReaderChatPanel({
         <div className={styles.history} ref={historyRef} onScroll={onScroll}>
           {messages.length === 0 ? (
             <p className={styles.empty}>
-              Ask about this book — the AI sees your current page and your most
-              recent highlights.
+              {isVideo
+                ? 'Ask about this video. The AI sees the part of the transcript on your screen.'
+                : 'Ask about this book — the AI sees your current page and your most recent highlights.'}
             </p>
           ) : (
             messages.map((m) => (
@@ -653,14 +664,22 @@ export function ReaderChatPanel({
             className={`${styles.contextChip} ${styles.contextChipButton}`}
             onClick={() => setTeacherPreviewOpen((v) => !v)}
             aria-expanded={teacherPreviewOpen}
-            title="Sent with each message: the text you are reading, your most recent highlights and the Language teacher block. Click to see the block."
+            title={
+              isVideo
+                ? 'Sent with each message: the part of the transcript on your screen and the Language teacher block. Click to see the block.'
+                : 'Sent with each message: the text you are reading, your most recent highlights and the Language teacher block. Click to see the block.'
+            }
           >
             {contextChipText} · <b>{teacher.chipLabel}</b>
           </button>
         ) : (
           <p
             className={styles.contextChip}
-            title={`Sent with each message: the text you are reading and your ${MAX_HIGHLIGHTS} most recent highlights.`}
+            title={
+              isVideo
+                ? 'Sent with each message: the part of the transcript on your screen.'
+                : `Sent with each message: the text you are reading and your ${MAX_HIGHLIGHTS} most recent highlights.`
+            }
           >
             {contextChipText}
           </p>
@@ -678,7 +697,7 @@ export function ReaderChatPanel({
             }
           }}
           placeholder={
-            hasApiKey ? 'Ask about this book...' : 'Configure your OpenRouter key first.'
+            hasApiKey ? `Ask about this ${sourceNoun}...` : 'Configure your OpenRouter key first.'
           }
           rows={3}
           disabled={!hasApiKey}
@@ -692,7 +711,7 @@ export function ReaderChatPanel({
               role="switch"
               aria-checked={teacher.on}
               onClick={teacher.onToggle}
-              title="Adds the book's language, your language, your level and this page's saved words to what the AI sees"
+              title={`Adds the ${sourceNoun}'s language, your language, your level and this ${isVideo ? 'passage' : 'page'}'s saved words to what the AI sees`}
             >
               <i aria-hidden="true" />
               <ChalkboardTeacher size={13} aria-hidden />

@@ -316,6 +316,30 @@ describe('perfis, planos, tags e livros', () => {
     expect(text).not.toContain('Never opened')
   })
 
+  it('vídeo em andamento: pelo tempo, não por página', () => {
+    const video: Book = {
+      id: 'v1',
+      title: 'Watching video',
+      author: null,
+      filePath: '',
+      totalPages: 2910,
+      lastPage: 730,
+      addedAt: 0,
+      lastOpenedAt: at('2026-11-18'),
+      zoom: 1,
+      language: 'fr',
+      format: 'video',
+      videoId: 'EXAMPLEID01',
+      resumeSec: 730.4,
+    }
+    const books = [
+      { book: video, maxHighlightPage: null },
+      { book: book({ title: 'Old pdf', lastPage: 10, totalPages: 50, lastOpenedAt: at('2026-11-01') }), maxHighlightPage: null },
+    ]
+    const text = buildFocusMap(input(ALL, [], { books })).text
+    expect(text).toContain('Books in progress: "Watching video" (video, 12:10 of 48:30) · "Old pdf" (p. 10 of 50)')
+  })
+
   it('limita os livros', () => {
     const books = Array.from({ length: BOOKS_MAX + 2 }, (_, i) => ({
       book: book({ title: `Book ${i}`, lastOpenedAt: at('2026-11-15') - i }),

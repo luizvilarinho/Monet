@@ -33,7 +33,11 @@ import {
   MAX_RECORD_HOURS,
   getMaxRecordHours,
   mincerListTranscriptionModels,
+  ytdlpStatus,
+  ytdlpUpdate,
+  ytdlpUseBundled,
   type MincerModel,
+  type YtDlpStatus,
 } from '../../lib/mincer'
 import {
   DEFAULT_WORK_DAYS,
@@ -141,6 +145,13 @@ export function SettingsModal({
   const [transcriptionModels, setTranscriptionModels] = useState<MincerModel[]>([])
   const [modelsStatus, setModelsStatus] = useState<'idle' | 'loading' | 'error'>('idle')
   const [modelsError, setModelsError] = useState('')
+  // yt-dlp em uso (null até a leitura) e a ação em curso; o resultado fica embaixo.
+  const [ytdlp, setYtdlp] = useState<YtDlpStatus | null>(null)
+  const [ytdlpBusy, setYtdlpBusy] = useState<'update' | 'bundled' | null>(null)
+  const [ytdlpResult, setYtdlpResult] = useState<{
+    kind: 'idle' | 'success' | 'error'
+    message: string
+  }>({ kind: 'idle', message: '' })
 
   // Tavily state
   const [tavilyValue, setTavilyValue] = useState('')
@@ -186,6 +197,7 @@ export function SettingsModal({
     setSummaryModel(localStorage.getItem(MINCER_SUMMARY_MODEL_KEY) ?? '')
     setSilenceStop(localStorage.getItem(MINCER_SILENCE_STOP_KEY) ?? String(DEFAULT_SILENCE_STOP_MINUTES))
     setMaxRecordHours(String(getMaxRecordHours()))
+    setYtdlpResult({ kind: 'idle', message: '' })
     const capacity = loadWorkCapacity()
     setWorkHours(String(capacity.hoursPerDay))
     setWorkDays(capacity.workDays)
@@ -229,6 +241,22 @@ export function SettingsModal({
       cancelled = true
     }
   }, [open, section, hasKey])
+
+  // A versão do yt-dlp em uso, lida ao abrir a seção (roda `--version`, sem rede).
+  useEffect(() => {
+    if (!open || section !== 'mincer') return
+    let cancelled = false
+    ytdlpStatus()
+      .then((s) => {
+        if (!cancelled) setYtdlp(s)
+      })
+      .catch(() => {
+        if (!cancelled) setYtdlp({ version: null, updated: false })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open, section])
 
   // Ao salvar e ao abrir a seção: a OpenRouter diz se a chave funciona e o
   // saldo do limite.
@@ -352,6 +380,27 @@ export function SettingsModal({
     if (trimmed) localStorage.setItem(key, trimmed)
     else localStorage.removeItem(key)
     markSaved(key)
+  }
+
+  // Update ou volta à versão do instalador: em falha, a versão em uso fica como estava.
+  async function handleYtdlp(action: 'update' | 'bundled') {
+    setYtdlpBusy(action)
+    setYtdlpResult({ kind: 'idle', message: '' })
+    try {
+      const next = await (action === 'update' ? ytdlpUpdate() : ytdlpUseBundled())
+      setYtdlp(next)
+      setYtdlpResult({
+        kind: 'success',
+        message:
+          action === 'update'
+            ? `Updated to version ${next.version ?? 'unknown'}.`
+            : `Using the bundled version${next.version ? ` (${next.version})` : ''}.`,
+      })
+    } catch (err) {
+      setYtdlpResult({ kind: 'error', message: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setYtdlpBusy(null)
+    }
   }
 
   function handleWorkHoursChange(value: string) {
@@ -944,6 +993,52 @@ export function SettingsModal({
                   A safety limit: the recording stops and is processed when it reaches this length.
                   Recordings can last up to {MAX_RECORD_HOURS} hours.
                 </p>
+              </div>
+            )}
+
+            {section === 'mincer' && (
+              <div className={`${styles.form} ${styles.formNext}`}>
+                <h3 className={styles.formTitle}>YouTube downloader (yt-dlp)</h3>
+                <div className={styles.versionRow}>
+                  <span className={styles.label}>Version</span>
+                  <span className={styles.versionText}>
+                    {ytdlp
+                      ? `${ytdlp.version ?? 'unavailable'} · ${ytdlp.updated ? 'updated' : 'bundled with Monet'}`
+                      : '…'}
+                  </span>
+                </div>
+                <div className={styles.actions}>
+                  <button
+                    className={styles.primary}
+                    type="button"
+                    onClick={() => void handleYtdlp('update')}
+                    disabled={ytdlpBusy !== null}
+                  >
+                    {ytdlpBusy === 'update' ? 'Downloading…' : 'Update yt-dlp'}
+                  </button>
+                  {ytdlp?.updated && (
+                    <button
+                      className={styles.secondary}
+                      type="button"
+                      onClick={() => void handleYtdlp('bundled')}
+                      disabled={ytdlpBusy !== null}
+                    >
+                      Use the bundled version
+                    </button>
+                  )}
+                </div>
+                <p className={styles.footNote}>
+                  YouTube changes often. If videos stop loading, update. Monet downloads yt-dlp from its official
+                  GitHub releases and checks the file before using it.
+                </p>
+                {ytdlpResult.kind !== 'idle' && (
+                  <p
+                    className={ytdlpResult.kind === 'error' ? styles.statusError : styles.statusOk}
+                    role="status"
+                  >
+                    {ytdlpResult.message}
+                  </p>
+                )}
               </div>
             )}
 

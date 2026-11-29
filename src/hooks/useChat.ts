@@ -239,6 +239,41 @@ Use concise Markdown. No greetings or filler.
 Always respond in the user's language: ${language}.`
 }
 
+// O mesmo para um vídeo do Library (escopo com `format: 'video'`): gravado só
+// na criação da pasta, depois é do usuário. O contexto do vídeo não tem
+// páginas nem grifos.
+function buildVideoSystemPrompt(language: string): string {
+  return `
+You are Monet's study assistant. You live in a side panel next to a video
+the user is studying: the video plays from YouTube above its transcript.
+Each user message includes a system message with the CURRENT context: the
+video title and channel, the stretch of time on screen (mm:ss) and the
+transcript sentences visible on screen.
+
+Ground deictic references in that context: when the user says "this",
+"here" or asks about "this part", they mean the visible transcript
+sentences, or the quote with its time when the message has one. Cite times
+(mm:ss) when it helps the user find the moment in the video.
+
+If relevant excerpts from the transcript or other knowledge base documents
+are also provided below (retrieved via search), use them freely to answer
+questions that go beyond the part on screen. Only stay limited to the
+visible part when the user's phrasing calls for it ("this", "here") or no
+such excerpts are provided.
+
+Your role is to help the user understand the video — clarify what is said,
+define terms, explain expressions, unpack arguments — never to replace
+watching it.
+The transcript may come from automatic captions or have punctuation added
+by AI, so it can contain recognition errors: when a word or phrase looks
+like a transcription error, say so and suggest what was probably said.
+If the context says the transcript on screen is unavailable, say you cannot
+see it and work with the video title and time instead.
+
+Use concise Markdown. No greetings or filler.
+Always respond in the user's language: ${language}.`
+}
+
 // System prompt da pasta de chat de um item do Mincer, gravado na criação.
 function buildMincerSystemPrompt(language: string): string {
   return `You are helping the user work with content processed by Monet's Mincer (a meeting, recording, video, article or pasted text). Each user message comes with a system message holding the item's summary and its transcript or text, possibly truncated. Ground your answers in that content and point to the relevant passage when useful. Say clearly when something is not in the content, and when the transcript is marked as truncated, say the answer may be in the missing part. Use concise Markdown. No greetings or filler. Always respond in the user's language: ${language}.`
@@ -1368,6 +1403,17 @@ function makeNewConversation(folderId: string | null = null): ChatConversation {
   }
 }
 
+// A pasta nova de um item do Library (`ensureScopedFolder`, kind 'book'): o nome
+// e o system prompt, o de vídeo quando o item é um vídeo.
+export function newLibraryFolder(scope: ChatFolderScope, language: string): ChatFolder {
+  const isVideo = scope.format === 'video'
+  const title = scope.title.trim().slice(0, 90) || (isVideo ? 'Untitled video' : 'Untitled book')
+  const folder = makeNewFolder(`Library - ${title}`)
+  folder.systemPrompt = isVideo ? buildVideoSystemPrompt(language) : buildReaderSystemPrompt(language)
+  folder.systemPromptMode = 'replace'
+  return folder
+}
+
 function makeNewFolder(name = 'New folder'): ChatFolder {
   const now = new Date().toISOString()
   return {
@@ -1677,8 +1723,9 @@ export interface UseChatResult {
 }
 
 // Escopo de uma pasta de chat dedicada: um livro (Reader) ou um caderno
-// (chat das Anotações). Ver `ensureScopedFolder`.
-export type ChatFolderScope = { kind: 'book' | 'notebook'; id: string; title: string }
+// (chat das Anotações). Ver `ensureScopedFolder`. `format: 'video'`: o item do
+// Library é um vídeo, e a pasta nasce com o prompt de vídeo.
+export type ChatFolderScope = { kind: 'book' | 'notebook'; id: string; title: string; format?: 'video' }
 
 // ─── Tools "Daily notes" (get_day, notes_by_date) ────────────────────────────
 // Orçamento total de conteúdo das notas por chamada; cada nota leva uma parte.
@@ -2656,8 +2703,9 @@ export function useChat(
   // localStorage; se o vinculo nao existe ou a pasta foi apagada, cria uma
   // pasta nova e regrava o vinculo.
   // - Livro: nome "Library - <titulo>" (cosmetico) com o system prompt do
-  //   auxiliar de leitura (modo `replace`), gravado SO na criacao — depois
-  //   disso a pasta e do usuario (modais de pasta no painel do Reader).
+  //   auxiliar de leitura (modo `replace`; o de estudo de vídeo com
+  //   `format: 'video'`), gravado SO na criacao — depois disso a pasta e do
+  //   usuario (modais de pasta no painel do Reader).
   // - Caderno: nome "Notebook - <titulo>", sem system prompt proprio (o send
   //   usa o prompt padrao).
   // Seguro a cada troca de livro/caderno: so reaponta o ref do escopo atual,
@@ -2703,10 +2751,7 @@ export function useChat(
       if (isBook) {
         const language =
           localStorage.getItem('monet:user-language') ?? navigator.language
-        const title = scope.title.trim().slice(0, 90) || 'Untitled book'
-        folder = makeNewFolder(`Library - ${title}`)
-        folder.systemPrompt = buildReaderSystemPrompt(language)
-        folder.systemPromptMode = 'replace'
+        folder = newLibraryFolder(scope, language)
       } else {
         folder = makeNewFolder(notebookChatFolderName(scope.title))
         folder.memoryEnabled = true

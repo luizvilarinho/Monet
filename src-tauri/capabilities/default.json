@@ -4,6 +4,7 @@
   "description": "Capability for the main, assistant and keep windows",
   "windows": ["main", "assistant", "keep"],
   "permissions": [
+    "allow-app-commands",
     "core:default",
     "core:tray:default",
     "core:window:allow-show",

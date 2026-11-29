@@ -1,0 +1,1047 @@
+/* Leitor de vídeo. Segue os padrões visuais dos leitores de PDF e de EPUB sem
+   compartilhar arquivo: os leitores são independentes por decisão de
+   arquitetura. */
+
+.reader {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: var(--bg-app);
+}
+
+/* ─── Barra ─────────────────────────────────────────────────────────────── */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+  flex-shrink: 0;
+}
+
+.toolbarButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1h);
+  flex-shrink: 0;
+  min-height: var(--control-md);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  padding: 0 var(--space-3);
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+}
+
+.toolbarButton:hover {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+/* Chat e Notes: o botão da coluna que está aberta fica marcado. */
+.toolbarButtonActive {
+  color: var(--text-primary);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.sideTabGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1h);
+  flex-shrink: 0;
+}
+
+.titleGroup {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+/* Badge de formato: exceção ao piso de 11px, como o da tabela da Library. */
+.formatBadge {
+  flex-shrink: 0;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fontControls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+/* Ícone que dá nome ao grupo (tamanho do texto). */
+.controlIcon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.navButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-md);
+  height: var(--control-md);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  padding: 0;
+  cursor: pointer;
+}
+
+.navButton:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+.navButton:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.fontLabel {
+  min-width: var(--space-10);
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.readerBody {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ─── Coluna de navegação (Contents) ────────────────────────────────────── */
+.sidePanel {
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  background: var(--bg-panel);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sidePanelCollapsed {
+  align-items: center;
+}
+
+.sidePanelRail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
+  width: 100%;
+}
+
+.sidePanelRailButton,
+.sidePanelRailToggle {
+  width: var(--control-lg);
+  height: var(--control-lg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0;
+}
+
+.sidePanelRailButton:hover,
+.sidePanelRailToggle:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.sidePanelRailToggle {
+  margin-bottom: var(--space-1h);
+}
+
+.sidePanelTabs {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.sidePanelCollapseBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--border);
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: var(--space-2) var(--space-3);
+}
+
+.sidePanelCollapseBtn:hover {
+  color: var(--text-primary);
+}
+
+/* 8px + 20px de line-height + 8px + 2px da borda = 38px, como nos outros leitores. */
+.sidePanelTab {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  padding: var(--space-2) var(--space-3);
+  line-height: var(--lh-row);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Com as ferramentas de língua, Contents e Vocabulary são abas que se clicam. */
+button.sidePanelTab {
+  cursor: pointer;
+}
+
+button.sidePanelTab:hover {
+  color: var(--text-primary);
+}
+
+.sidePanelTabActive {
+  color: var(--text-primary);
+  border-bottom-color: var(--accent);
+}
+
+.outline {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+}
+
+.outlineItem {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  padding: var(--space-1h) var(--space-2);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.outlineItem:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.outlineTime {
+  flex-shrink: 0;
+  min-width: var(--space-10);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.outlineLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ─── Coluna do meio: vídeo, faixa de controles, divisória e transcrição ── */
+.videoColumn {
+  flex: 1;
+  /* Sem `min-width: 0` o item de flex não encolhe abaixo do conteúdo. */
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* O lugar do player do YouTube: nada do app é desenhado sobre esta área. Os
+   respiros (8px em cima e embaixo, 12px dos lados) entram na conta de
+   `videoPaneHeight`. */
+.videoPane {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-panel);
+}
+
+/* O quadro: a largura e a altura (16:9) vêm do leitor. */
+.videoFrame {
+  flex-shrink: 0;
+  background: var(--bg-app);
+}
+
+/* Sem player (sem internet, vídeo indisponível): uma faixa no lugar do vídeo. */
+.videoBar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: var(--space-1h) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.videoBar svg {
+  flex-shrink: 0;
+}
+
+.videoBarWarn {
+  color: var(--accent-warn);
+}
+
+.videoBarText {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Faixa de controles: 44px, fora da área do vídeo. */
+.strip {
+  flex-shrink: 0;
+  background: var(--bg-panel);
+}
+
+.stripRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 44px;
+  padding: 0 var(--space-2);
+}
+
+.stripPlay {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-lg);
+  height: var(--control-lg);
+  background: var(--accent-ai);
+  border: none;
+  border-radius: 50%;
+  color: var(--bg-app);
+  padding: 0;
+  cursor: pointer;
+}
+
+.stripPlay:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.stripPlay:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.stripClock {
+  margin: 0 var(--space-1h);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stripClock b {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+/* Frase anterior, repetir, frase seguinte e "⋯". */
+.stripButton {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-md);
+  height: var(--control-md);
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  color: var(--text-secondary);
+  padding: 0;
+  cursor: pointer;
+}
+
+.stripButton:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.stripButton:disabled,
+.stripToggle:disabled,
+.stripSpeed:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.stripSpacer {
+  flex: 1;
+  min-width: var(--space-1);
+}
+
+/* Pause at end e Loop: ligado, fica com a cor do play. */
+.stripToggle {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1h);
+  height: var(--control-md);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--control-md);
+  color: var(--text-secondary);
+  padding: 0 var(--space-3);
+  font-family: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.stripToggle:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+.stripToggle[aria-pressed='true'] {
+  color: var(--accent-ai);
+  border-color: var(--accent-ai);
+  background: color-mix(in srgb, var(--accent-ai) 10%, transparent);
+}
+
+/* Coluna estreita: só o ícone. */
+.stripToggleNarrow {
+  justify-content: center;
+  width: var(--control-md);
+  padding: 0;
+}
+
+.stripSpeed {
+  flex-shrink: 0;
+  min-width: var(--space-12);
+  height: var(--control-sm);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--control-sm);
+  color: var(--text-secondary);
+  padding: 0 var(--space-1h);
+  font-family: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.stripSpeed:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+/* Menus da faixa: abrem para baixo, sobre a transcrição (nunca sobre o vídeo),
+   alinhados à direita do botão. Acima dos modais (1000), como os popovers. */
+.stripMenuAnchor {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+.stripMenu {
+  position: absolute;
+  top: calc(100% + var(--space-1h));
+  right: 0;
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  width: max-content;
+  min-width: 120px;
+  max-width: 300px;
+  overflow-y: auto;
+  padding: var(--space-1h);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+  font-size: 12px;
+}
+
+.stripMenuItem {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  padding: var(--space-1) var(--space-2);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: var(--lh-row);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.stripMenuItem:hover {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.stripMenuCheck {
+  margin-left: auto;
+  color: var(--accent-ai);
+}
+
+.stripMenuInfo {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: var(--lh-ui);
+}
+
+.stripMenuRule {
+  flex-shrink: 0;
+  width: 100%;
+  margin: var(--space-1) 0;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+
+.shortcutList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1h);
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+}
+
+.shortcutItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.shortcutKeys {
+  flex-shrink: 0;
+  display: flex;
+  gap: var(--space-1);
+  min-width: 72px;
+}
+
+.shortcutLabel {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space-5);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.stripMessage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1h) var(--space-2);
+  padding: 0 var(--space-3) var(--space-2);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.stripMessage svg {
+  flex-shrink: 0;
+}
+
+/* O aviso da gravação do Mincer. */
+.stripMessageWarn {
+  color: var(--accent-warn);
+}
+
+.stripMessageText {
+  flex: 1;
+  min-width: 160px;
+}
+
+.recDot {
+  flex-shrink: 0;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: 50%;
+  background: var(--accent-danger);
+}
+
+.stripMessageButton {
+  min-height: var(--control-sm);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  padding: 0 var(--space-2);
+  font-family: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.stripMessageButton:hover {
+  border-color: var(--accent);
+}
+
+.spin {
+  animation: videoSpin 1s linear infinite;
+}
+
+@keyframes videoSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Divisória entre o vídeo e a transcrição: 8px, com a borda. */
+.divider {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--space-2);
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  cursor: row-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.divider:focus-visible {
+  outline: none;
+}
+
+.dividerGrip {
+  width: var(--space-10);
+  height: var(--space-0);
+  border-radius: var(--space-0);
+  background: var(--hair);
+}
+
+.divider:hover .dividerGrip,
+.divider:focus-visible .dividerGrip,
+.divider:active .dividerGrip {
+  background: var(--accent);
+}
+
+/* ─── Transcrição ───────────────────────────────────────────────────────── */
+/* A área rolável e, por cima dela (nunca do vídeo nem da faixa), o botão de
+   voltar a acompanhar. */
+.transcriptWrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.transcriptArea {
+  /* A barra de seleção se posiciona dentro da área: rola com o texto e é
+     cortada por ela. */
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  /* Sem o ajuste automático da rolagem quando o texto muda de altura (a largura
+     da coluna, o tamanho da letra): ele chegaria como uma rolagem do usuário e
+     desligaria o acompanhar. */
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+  padding: var(--space-3);
+}
+
+/* Recebe o foco do teclado de volta depois de um clique no player. */
+.transcriptArea:focus {
+  outline: none;
+}
+
+.followButton {
+  position: absolute;
+  right: var(--space-6);
+  bottom: var(--space-4);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1h);
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  background: var(--bg-panel);
+  border: 1px solid var(--accent);
+  border-radius: var(--control-md);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.followButton:hover {
+  background: var(--surface-1);
+}
+
+/* Barra de seleção: dentro da área da transcrição, nunca sobre o vídeo nem
+   sobre a faixa de controles. Fica abaixo dos modais, como a dos outros
+   leitores. */
+.selectionBar {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1h);
+  padding: var(--space-1h) var(--space-2);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+}
+
+/* Com as ferramentas de língua: a linha de língua em cima, a de sempre embaixo. */
+.selectionBarStacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+}
+
+/* Sem as ferramentas de língua o contêiner não gera caixa: a barra fica como
+   sempre foi. */
+.selectionBarContents {
+  display: contents;
+}
+
+.selectionBarRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1h);
+  padding: var(--space-1h) var(--space-2);
+}
+
+.selectionBarButton {
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  padding: var(--space-1) var(--space-2);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.selectionBarButton:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.loadingText {
+  margin: var(--space-8) 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Folha clara num app de tema escuro, como a página dos outros leitores: o
+   branco é o do papel e as tintas derivam dos tokens. */
+.sheet {
+  --sheet-ink: var(--bg-panel);
+  --sheet-ink-muted: color-mix(in srgb, var(--bg-panel) 66%, #fff);
+  --sheet-rule: color-mix(in srgb, var(--bg-panel) 12%, #fff);
+  max-width: 860px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-6) var(--space-8);
+  background: #fff;
+  color: var(--sheet-ink);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  color-scheme: light;
+}
+
+.sheet ::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.sheetHeader {
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--sheet-rule);
+}
+
+.sheetTitle {
+  margin: 0 0 var(--space-0);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: var(--lh-tight);
+}
+
+.sheetMeta {
+  margin: 0;
+  font-size: 12px;
+  color: var(--sheet-ink-muted);
+}
+
+.sheetSource {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1h);
+  margin: var(--space-1h) 0 0;
+  font-size: 12px;
+  color: var(--sheet-ink-muted);
+}
+
+/* O ícone desce 2px para ficar no meio da primeira linha do texto. */
+.sheetSource svg {
+  flex-shrink: 0;
+  margin-top: var(--space-0);
+}
+
+.sheetBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1h) var(--space-3);
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--accent-warn) 55%, #fff);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent-warn) 14%, #fff);
+  font-size: 12px;
+}
+
+.sheetBannerText {
+  flex: 1;
+  min-width: 200px;
+}
+
+.sheetBannerAction {
+  min-height: var(--control-sm);
+  background: #fff;
+  border: 1px solid color-mix(in srgb, var(--accent-warn) 55%, var(--sheet-ink));
+  border-radius: var(--radius-sm);
+  color: var(--sheet-ink);
+  padding: 0 var(--space-2);
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+}
+
+.sheetBannerAction:hover {
+  border-color: var(--sheet-ink);
+}
+
+/* Duas colunas: o tempo do parágrafo na margem da folha e o texto. A linha de
+   base do tempo acompanha a da primeira linha do parágrafo em qualquer tamanho
+   de texto. */
+.transcript {
+  display: grid;
+  grid-template-columns: var(--space-10) minmax(0, 1fr);
+  column-gap: var(--space-3);
+  align-items: baseline;
+  margin-left: calc(-1 * var(--space-3));
+}
+
+.chapterTitle {
+  grid-column: 2;
+  margin: var(--space-2) 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: var(--lh-tight);
+}
+
+/* Sem nó de texto: o rótulo vem do atributo, para não entrar no texto que a
+   seleção e as marcas leem. */
+.paragraphTime {
+  grid-column: 1;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--sheet-ink-muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+}
+
+.paragraphTime::before {
+  content: attr(data-time);
+}
+
+.paragraphTime:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* O tempo do parágrafo que toca. */
+.paragraphTime:has(+ .paragraph[data-current]) {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.paragraph {
+  position: relative;
+  grid-column: 2;
+  margin: 0 0 var(--space-3);
+  font-family: Georgia, 'Times New Roman', serif;
+  line-height: var(--lh-body);
+}
+
+/* O parágrafo que toca (`data-current`, posto pelo `useVideoPlayback`): uma
+   barra ao lado do texto. A frase que toca é marcada por CSS Custom Highlight. */
+.paragraph[data-current]::before {
+  content: '';
+  position: absolute;
+  left: calc(-1 * var(--space-2));
+  top: var(--space-1);
+  bottom: var(--space-1);
+  width: var(--space-0);
+  border-radius: var(--space-0);
+  background: var(--accent);
+}
+
+/* Clicar numa frase leva o vídeo a ela. */
+.paragraph [data-s] {
+  border-radius: var(--space-0);
+  cursor: pointer;
+}
+
+.paragraph [data-s]:hover {
+  background: color-mix(in srgb, var(--sheet-ink) 6%, transparent);
+}
+
+/* Item aberto da aba Vocabulary: a frase pisca no lugar. */
+.paragraph [data-s].sentenceFlash {
+  animation: sentenceFlash 1.2s ease-out;
+}
+
+@keyframes sentenceFlash {
+  0%,
+  40% {
+    background: color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+/* Hide text: ouvir primeiro. As frases ficam borradas (os tempos, os títulos de
+   capítulo e o cabeçalho não), e o Reveal mostra uma a uma. */
+.transcriptHidden .paragraph [data-s]:not([data-revealed]) {
+  filter: blur(5px);
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paragraph [data-s].sentenceFlash {
+    animation: none;
+    background: color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+}
+
+/* ─── Arquivo da transcrição ausente ────────────────────────────────────── */
+.errorState {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  padding: var(--space-8);
+  text-align: center;
+}
+
+.errorMessage {
+  margin: 0;
+  max-width: 420px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.errorActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.primary {
+  background: var(--accent-ai);
+  color: var(--bg-app);
+  border: 1px solid var(--accent-ai);
+  border-radius: var(--radius-md);
+  padding: var(--space-1h) var(--space-3);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.primary:hover {
+  filter: brightness(1.05);
+}
+
+.secondary {
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-1h) var(--space-3);
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.secondary:hover {
+  color: var(--accent-danger);
+  border-color: var(--accent-danger);
+}

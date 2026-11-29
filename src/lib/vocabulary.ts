@@ -117,6 +117,9 @@ export function parseVocabularyAnchor(raw: string): VocabularyAnchor | null {
         rects: Array.isArray(a.rects) ? a.rects.filter(isRect) : [],
       }
     }
+    if (a.format === 'video' && isFiniteNumber(a.t) && isFiniteNumber(a.from) && isFiniteNumber(a.to) && a.to > a.from) {
+      return { format: 'video', t: a.t, from: a.from, to: a.to }
+    }
     return null
   } catch {
     return null

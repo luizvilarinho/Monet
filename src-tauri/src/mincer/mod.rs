@@ -1,13 +1,17 @@
 // Mincer: processa grandes volumes (áudio, vídeo, YouTube, páginas, texto) em
 // background. Os comandos só enfileiram; o worker de jobs.rs faz o trabalho.
+mod captions;
 mod db;
 mod jobs;
+mod punctuate;
 mod record;
 pub(crate) mod sidecar;
+pub mod study;
 mod summarize;
 mod transcribe;
 mod webpage;
 mod youtube;
+pub mod ytdlp;
 
 pub use jobs::{on_startup, shutdown};
 pub use record::RecordLimits;
@@ -105,6 +109,8 @@ pub struct MincerStartInput {
 pub struct MincerModel {
     id: String,
     name: String,
+    // Dólar por segundo de áudio; vazio quando o catálogo não dá esse preço.
+    price_per_second: Option<f64>,
 }
 
 #[derive(Serialize)]

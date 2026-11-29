@@ -23,7 +23,7 @@ pub struct BookImportResult {
     file_name: String,
 }
 
-fn books_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn books_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app
         .path()
         .app_data_dir()

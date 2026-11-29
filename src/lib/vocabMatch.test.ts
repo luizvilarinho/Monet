@@ -7,6 +7,7 @@ import {
   epubSentenceAnchors,
   findTermOccurrences,
   pdfSentenceAnchors,
+  videoSentenceAnchors,
 } from './vocabMatch'
 
 // O parágrafo inventado do Apêndice E do plano.
@@ -221,6 +222,22 @@ describe('sentence anchors', () => {
     expect(epubSentenceAnchors(items, 'book-1')).toEqual([
       { itemId: 'a', cfiRange: 'epubcfi(/6/4!/4/2,/1:0,/1:14)' },
     ])
+  })
+
+  it('takes the sentences of this video saved in the transcript, with the word indexes', () => {
+    const items = [
+      item({ id: 'a', text: 'Elle sursauta.', kind: 'sentence', anchor: { format: 'video', t: 61, from: 40, to: 42 } }),
+      item({
+        id: 'b',
+        bookId: 'book-2',
+        text: 'Elle sursauta.',
+        kind: 'sentence',
+        anchor: { format: 'video', t: 12, from: 3, to: 5 },
+      }),
+      item({ id: 'c', text: 'malle', anchor: { format: 'video', t: 70, from: 50, to: 51 } }),
+      pdfSentence('d', 42, 10, 24),
+    ]
+    expect(videoSentenceAnchors(items, 'book-1')).toEqual([{ itemId: 'a', from: 40, to: 42 }])
   })
 })
 

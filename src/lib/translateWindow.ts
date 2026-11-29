@@ -91,11 +91,17 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
 }
 
+// O topo útil da janela do app: a margem, ou `minTop` quando o leitor reserva o
+// alto da tela (no vídeo, o player e a faixa de controles nunca ficam cobertos).
+function topEdge(minTop: number | undefined): number {
+  return Math.max(WINDOW_MARGIN_PX, minTop ?? WINDOW_MARGIN_PX)
+}
+
 // Largura e altura que a janela pode ter na janela do app. Numa janela do app
 // menor que o mínimo, o máximo vale mais que o mínimo.
-function sizeLimits(viewport: WindowViewport) {
+function sizeLimits(viewport: WindowViewport, minTop?: number) {
   const maxWidth = Math.max(0, Math.min(MAX_WIDTH_PX, viewport.width - 2 * WINDOW_MARGIN_PX))
-  const maxHeight = Math.max(0, viewport.height - 2 * WINDOW_MARGIN_PX)
+  const maxHeight = Math.max(0, viewport.height - WINDOW_MARGIN_PX - topEdge(minTop))
   return {
     maxWidth,
     maxHeight,
@@ -105,15 +111,17 @@ function sizeLimits(viewport: WindowViewport) {
 }
 
 // Limita o tamanho ao que cabe na janela do app e empurra a janela para dentro,
-// a `WINDOW_MARGIN_PX` das bordas. Não grava nada: a geometria gravada continua a
-// que o usuário escolheu, e volta ao lugar quando a janela do app volta a caber.
-export function clampToViewport(geometry: WindowGeometry, viewport: WindowViewport): WindowGeometry {
-  const limits = sizeLimits(viewport)
+// a `WINDOW_MARGIN_PX` das bordas (e nunca acima de `minTop`). Não grava nada: a
+// geometria gravada continua a que o usuário escolheu, e volta ao lugar quando a
+// janela do app volta a caber.
+export function clampToViewport(geometry: WindowGeometry, viewport: WindowViewport, minTop?: number): WindowGeometry {
+  const limits = sizeLimits(viewport, minTop)
+  const top0 = topEdge(minTop)
   const width = clamp(geometry.width, limits.minWidth, limits.maxWidth)
   const height = clamp(geometry.height, limits.minHeight, limits.maxHeight)
   return {
     left: clamp(geometry.left, WINDOW_MARGIN_PX, Math.max(WINDOW_MARGIN_PX, viewport.width - WINDOW_MARGIN_PX - width)),
-    top: clamp(geometry.top, WINDOW_MARGIN_PX, Math.max(WINDOW_MARGIN_PX, viewport.height - WINDOW_MARGIN_PX - height)),
+    top: clamp(geometry.top, top0, Math.max(top0, viewport.height - WINDOW_MARGIN_PX - height)),
     width,
     height,
   }
@@ -125,8 +133,9 @@ export function applyMove(
   dx: number,
   dy: number,
   viewport: WindowViewport,
+  minTop?: number,
 ): WindowGeometry {
-  return clampToViewport({ ...start, left: start.left + dx, top: start.top + dy }, viewport)
+  return clampToViewport({ ...start, left: start.left + dx, top: start.top + dy }, viewport, minTop)
 }
 
 // Arrastar uma alça: a borda (ou as duas bordas, no canto) acompanha o ponteiro e
@@ -138,8 +147,9 @@ export function applyResize(
   dx: number,
   dy: number,
   viewport: WindowViewport,
+  minTop?: number,
 ): WindowGeometry {
-  const limits = sizeLimits(viewport)
+  const limits = sizeLimits(viewport, minTop)
   let left = start.left
   let top = start.top
   let right = start.left + start.width
@@ -161,7 +171,7 @@ export function applyResize(
       Math.min(top + limits.maxHeight, viewport.height - WINDOW_MARGIN_PX),
     )
   } else if (direction.includes('n')) {
-    top = clamp(start.top + dy, Math.max(WINDOW_MARGIN_PX, bottom - limits.maxHeight), bottom - limits.minHeight)
+    top = clamp(start.top + dy, Math.max(topEdge(minTop), bottom - limits.maxHeight), bottom - limits.minHeight)
   }
 
   return { left, top, width: right - left, height: bottom - top }
@@ -194,16 +204,18 @@ export function skeletonLineCount(sourceLength: number): number {
 // O único ajuste de altura no fim da tradução (sem geometria gravada): a altura
 // passa a ser a do conteúdo e a borda do lado da seleção fica onde estava, o topo
 // se a janela está abaixo da seleção, a base se está acima. `maxHeight` é o que
-// cabe dali até a borda da janela do app, no máximo `DEFAULT_MAX_HEIGHT_PX`.
+// cabe dali até a borda da janela do app (ou até `minTop`), no máximo
+// `DEFAULT_MAX_HEIGHT_PX`.
 export function reflowHeight(
   previous: { top: number; height: number },
   contentHeight: number,
   anchor: { y: number },
   viewport: WindowViewport,
+  minTop?: number,
 ): { top: number; maxHeight: number } {
   const bottom = previous.top + previous.height
   if (bottom <= anchor.y) {
-    const room = Math.max(0, bottom - WINDOW_MARGIN_PX)
+    const room = Math.max(0, bottom - topEdge(minTop))
     const maxHeight = Math.min(DEFAULT_MAX_HEIGHT_PX, room)
     return { top: bottom - Math.min(contentHeight, maxHeight), maxHeight }
   }

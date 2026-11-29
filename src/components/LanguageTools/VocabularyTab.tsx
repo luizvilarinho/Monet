@@ -33,6 +33,8 @@ export interface VocabularyTabProps {
   // "Retell": só com palavras ou expressões a usar (os marcados, ou os novos).
   canRetell: boolean
   onRetell: () => void
+  // O que o leitor abre: "book" (padrão) ou "video", nos títulos.
+  sourceNoun?: 'book' | 'video'
 }
 
 function Item({
@@ -46,6 +48,7 @@ function Item({
   onTranslateItem,
   onRemoveItem,
   onOpenSent,
+  sourceNoun,
 }: {
   item: VocabularyItem
   hideSenses: boolean
@@ -57,6 +60,7 @@ function Item({
   onTranslateItem: VocabularyTabProps['onTranslateItem']
   onRemoveItem: VocabularyTabProps['onRemoveItem']
   onOpenSent: VocabularyTabProps['onOpenSent']
+  sourceNoun: 'book' | 'video'
 }) {
   const isSentence = item.kind === 'sentence'
   const parts = isSentence ? null : splitAtTerm(item.sentence, item.text)
@@ -70,7 +74,7 @@ function Item({
       onKeyDown={(e) => {
         if (e.target === e.currentTarget && e.key === 'Enter') onOpenItem(item)
       }}
-      title="Go to this place in the book"
+      title={`Go to this place in the ${sourceNoun}`}
     >
       <input
         type="checkbox"
@@ -185,6 +189,7 @@ export function VocabularyTab({
   onListenToList,
   canRetell,
   onRetell,
+  sourceNoun = 'book',
 }: VocabularyTabProps) {
   const { fresh, sent } = splitBySent(items)
   const locale = getUserLocale()
@@ -201,6 +206,7 @@ export function VocabularyTab({
       onTranslateItem={onTranslateItem}
       onRemoveItem={onRemoveItem}
       onOpenSent={onOpenSent}
+      sourceNoun={sourceNoun}
     />
   )
   return (
@@ -208,7 +214,7 @@ export function VocabularyTab({
       <div className={styles.head}>
         <label
           className={styles.marksToggle}
-          title="Dotted underline on the saved words, in this book and in the other books in this language"
+          title={`Dotted underline on the saved words, in this ${sourceNoun} and in the other books in this language`}
         >
           <input type="checkbox" checked={marksOn} onChange={onToggleMarks} />
           Mark in text
@@ -257,7 +263,7 @@ export function VocabularyTab({
             disabled={!canRetell}
             title={
               canRetell
-                ? "Write the passage in your own words, in the book's note"
+                ? `Write the passage in your own words, in the ${sourceNoun}'s note`
                 : 'Tick the words you want to use, or save new ones first'
             }
           >

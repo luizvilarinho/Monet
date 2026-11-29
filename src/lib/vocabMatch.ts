@@ -130,6 +130,24 @@ export function epubSentenceAnchors(items: VocabularyItem[], bookId: string): Ep
   return anchors
 }
 
+export interface VideoSentenceAnchor {
+  itemId: string
+  from: number
+  to: number
+}
+
+// As frases deste vídeo guardadas na transcrição, pelos índices das palavras do
+// arquivo (que não mudam).
+export function videoSentenceAnchors(items: VocabularyItem[], bookId: string): VideoSentenceAnchor[] {
+  const anchors: VideoSentenceAnchor[] = []
+  for (const item of items) {
+    if (item.kind !== 'sentence' || item.bookId !== bookId) continue
+    const a = item.anchor
+    if (a.format === 'video') anchors.push({ itemId: item.id, from: a.from, to: a.to })
+  }
+  return anchors
+}
+
 // ─── A frase de uma ocorrência ───────────────────────────────────────────
 
 // Quantas vezes o termo aparece em `text` antes de `offset` (palavra inteira, sem

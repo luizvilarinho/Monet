@@ -83,4 +83,10 @@ describe('bookChoices', () => {
     expect(bookChoices(books, 'livro b', {}, 'esta').map((c) => c.book.id)).toEqual(['b'])
     expect(bookChoices([], '', {}, 'esta')).toEqual([])
   })
+
+  it('deixa os vídeos de fora', () => {
+    const video = book('v', { format: 'video', videoId: 'EXAMPLEID01', resumeSec: 0, addedAt: 9 })
+    expect(bookChoices([video, ...books], '', {}, 'esta').map((c) => c.book.id)).toEqual(['a', 'b', 'c'])
+    expect(filterBooks([video, ...books], '').map((b) => b.id)).toEqual(['v', 'a', 'b', 'c'])
+  })
 })

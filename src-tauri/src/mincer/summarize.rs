@@ -1,7 +1,13 @@
-// Resumo numa chamada, sem streaming (porte do summarize.rs do VOLP).
+// Resumo numa chamada, sem streaming (porte do summarize.rs do VOLP). O passe
+// de pontuação (punctuate.rs) usa a mesma chamada, com temperatura fixa.
 use super::sidecar::{JobCtx, JobError};
 use super::transcribe::http_client;
 use super::{api_error, network_error};
+
+// A resposta veio sem texto. O passe de pontuação reconhece esta frase e põe a
+// dele no lugar.
+pub(crate) const NO_CONTENT: &str =
+    "The model returned no content. Try again or choose another summary model in Settings.";
 
 pub(crate) async fn summarize(
     ctx: &JobCtx,
@@ -9,14 +15,18 @@ pub(crate) async fn summarize(
     model: &str,
     system_prompt: &str,
     text: &str,
+    temperature: Option<f32>,
 ) -> Result<String, JobError> {
-    let body = serde_json::json!({
+    let mut body = serde_json::json!({
         "model": model,
         "messages": [
             { "role": "system", "content": system_prompt },
             { "role": "user", "content": text }
         ]
     });
+    if let Some(temperature) = temperature {
+        body["temperature"] = serde_json::json!(temperature);
+    }
 
     let request = async {
         let response = http_client()
@@ -58,10 +68,7 @@ pub(crate) async fn summarize(
             .next()
             .and_then(|c| c.message.content)
             .filter(|s| !s.trim().is_empty())
-            .ok_or_else(|| {
-                "The model returned no content. Try again or choose another summary model in Settings."
-                    .to_string()
-            })
+            .ok_or_else(|| NO_CONTENT.to_string())
     };
 
     tokio::select! {

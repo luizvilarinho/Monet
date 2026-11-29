@@ -18,6 +18,7 @@ import {
   type PlanProgress,
 } from './plan'
 import { isTaskBodyNote, normalizeName } from './tasks'
+import { formatClock } from './videoTranscript'
 
 // Notas de plano: qual tipo é de plano, valores da nota, coleta com o
 // progresso do checklist, texto para a IA e o acréscimo idempotente de tipo e
@@ -201,7 +202,12 @@ function itemText(it: PlanItem): string {
 }
 
 // "furthest highlight p. <n> of <N>, last opened p. <n>" (EPUB: locations).
+// Vídeo: "video of <N> min, last watched at <mm:ss>".
 function bookSignal({ book, maxHighlightPage }: ReaderBookInfo): string {
+  if (book.format === 'video') {
+    const minutes = Math.max(1, Math.round(book.totalPages / 60))
+    return `video of ${minutes} min, last watched at ${formatClock(book.resumeSec)}`
+  }
   const epub = book.format === 'epub'
   const unit = epub ? 'location' : 'p.'
   const total = epub ? `${book.totalPages} locations (EPUB, not pages)` : `${book.totalPages} pages`

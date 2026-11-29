@@ -61,6 +61,8 @@ export interface MincerStartInput {
 export interface MincerModel {
   id: string
   name: string
+  // Dólar por segundo de áudio; null quando o catálogo não dá esse preço.
+  pricePerSecond: number | null
 }
 
 export interface MincerProgress {
@@ -243,6 +245,27 @@ export function mincerActiveJob(): Promise<string | null> {
 
 export function mincerListTranscriptionModels(): Promise<MincerModel[]> {
   return invoke<MincerModel[]>('mincer_list_transcription_models')
+}
+
+// O `yt-dlp` em uso: `version` vazio quando o binário falta ou não responde;
+// `updated` quando é a cópia baixada pelo Settings, não a que vem com o Monet.
+export interface YtDlpStatus {
+  version: string | null
+  updated: boolean
+}
+
+export function ytdlpStatus(): Promise<YtDlpStatus> {
+  return invoke<YtDlpStatus>('ytdlp_status')
+}
+
+// Baixa a versão mais recente do GitHub. Só pelo clique em Settings › Mincer.
+export function ytdlpUpdate(): Promise<YtDlpStatus> {
+  return invoke<YtDlpStatus>('ytdlp_update')
+}
+
+// Apaga a cópia atualizada: volta a valer a que vem com o Monet.
+export function ytdlpUseBundled(): Promise<YtDlpStatus> {
+  return invoke<YtDlpStatus>('ytdlp_use_bundled')
 }
 
 export function mincerMarkSeen(id: string): Promise<void> {

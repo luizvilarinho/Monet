@@ -2127,6 +2127,12 @@ pub fn run() {
             mincer::mincer_record_status,
             mincer::mincer_record_set_title,
             mincer::mincer_record_devices,
+            mincer::study::video_study_start,
+            mincer::study::video_study_list,
+            mincer::study::video_study_retry,
+            mincer::ytdlp::ytdlp_status,
+            mincer::ytdlp::ytdlp_update,
+            mincer::ytdlp::ytdlp_use_bundled,
             speech::tts_catalog,
             speech::tts_speak,
             speech::tts_cancel,
@@ -2143,4 +2149,59 @@ pub fn run() {
                 mincer::shutdown(app_handle);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::path::Path;
+
+    fn read(relative: &str) -> String {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(relative);
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    }
+
+    /// Itens da lista que começa em `opening` e vai até o primeiro `]`.
+    fn list_items<'a>(source: &'a str, opening: &str) -> BTreeSet<&'a str> {
+        let start = source.find(opening).expect(opening) + opening.len();
+        let end = start + source[start..].find(']').expect("list without `]`");
+        source[start..end]
+            .split(',')
+            .map(|item| item.trim().trim_matches('"'))
+            .filter(|item| !item.is_empty())
+            .collect()
+    }
+
+    // O Tauri recusa todo comando do app fora de permissions/app-commands.toml:
+    // um comando que entre só no generate_handler! compila e falha ao ser chamado.
+    #[test]
+    fn app_commands_match_acl_permission() {
+        let lib = read("src/lib.rs");
+        let handler: BTreeSet<&str> = list_items(&lib, "generate_handler![")
+            .into_iter()
+            .map(|path| path.rsplit("::").next().unwrap())
+            .collect();
+        let permission = read("permissions/app-commands.toml");
+        let allowed = list_items(&permission, "commands.allow = [");
+
+        let missing: Vec<_> = handler.difference(&allowed).collect();
+        assert!(
+            missing.is_empty(),
+            "in generate_handler! but not in permissions/app-commands.toml: {missing:?}"
+        );
+        let unknown: Vec<_> = allowed.difference(&handler).collect();
+        assert!(
+            unknown.is_empty(),
+            "in permissions/app-commands.toml but not in generate_handler!: {unknown:?}"
+        );
+
+        let capability: serde_json::Value =
+            serde_json::from_str(&read("capabilities/default.json")).unwrap();
+        let granted = capability["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p == "allow-app-commands");
+        assert!(granted, "capabilities/default.json does not list allow-app-commands");
+    }
 }

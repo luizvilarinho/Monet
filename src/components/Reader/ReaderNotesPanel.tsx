@@ -59,6 +59,8 @@ interface ReaderNotesPanelProps {
   // Retell.
   onAskFeedback?: (retelling: string) => void
   showToast: ShowReaderToast
+  // O que está aberto no leitor: os textos falam em "book" (padrão) ou em "video".
+  sourceNoun?: 'book' | 'video'
 }
 
 export function ReaderNotesPanel({
@@ -75,6 +77,7 @@ export function ReaderNotesPanel({
   onClose,
   onAskFeedback,
   showToast,
+  sourceNoun = 'book',
 }: ReaderNotesPanelProps) {
   const [selectedNotebookId, setSelectedNotebookId] = useState<string | null>(null)
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null)
@@ -333,7 +336,7 @@ export function ReaderNotesPanel({
     <aside
       className={open ? styles.panel : `${styles.panel} ${styles.panelHidden}`}
       style={{ width }}
-      aria-label="Book notes"
+      aria-label={sourceNoun === 'video' ? 'Video notes' : 'Book notes'}
     >
       <div className={styles.resizeHandle} onMouseDown={onResizeMouseDown} />
       <div className={styles.header}>
@@ -362,10 +365,10 @@ export function ReaderNotesPanel({
 
       {viewingUnlinked && (
         <div className={styles.unlinkedBar} role="status">
-          <span>Not linked to this book</span>
+          <span>Not linked to this {sourceNoun}</span>
           {getReaderNoteLink(book.id) && (
             <button type="button" className={styles.unlinkedBack} onClick={showLinked}>
-              Back to the book&apos;s note
+              Back to the {sourceNoun}&apos;s note
             </button>
           )}
         </div>

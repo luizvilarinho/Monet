@@ -27,6 +27,11 @@ export interface SavedWordPopoverProps {
   onClose: () => void
   // Raiz do popover: o clique fora o fecha, e o do leitor o ignora.
   rootRef: RefObject<HTMLDivElement | null>
+  // O topo útil da janela do app (ver o TranslatePopover). Sem ele, a margem.
+  minTop?: number
+  // O que o leitor abre: "book" (padrão) ou "video", nos textos do Remove e da
+  // origem dos itens de outra fonte.
+  sourceNoun?: 'book' | 'video'
 }
 
 // A frase de origem com o termo guardado em negrito (sem diferença de caixa).
@@ -40,6 +45,13 @@ function sentenceWithTerm(item: VocabularyItem): ReactNode {
       {parts.after}
     </>
   )
+}
+
+// A origem de um item de outra fonte, com o substantivo dela: "Saved in another
+// book" num livro, "Saved in a video" num livro para o item de um vídeo.
+function savedInOther(item: VocabularyItem, sourceNoun: 'book' | 'video'): string {
+  const noun = item.anchor.format === 'video' ? 'video' : 'book'
+  return noun === sourceNoun ? `Saved in another ${noun}` : `Saved in a ${noun}`
 }
 
 // O popover de uma palavra marcada no texto ("onde você guardou"): as frases em
@@ -58,6 +70,8 @@ export function SavedWordPopover({
   onRemove,
   onClose,
   rootRef,
+  minTop,
+  sourceNoun = 'book',
 }: SavedWordPopoverProps) {
   const locale = getUserLocale()
   // Deste livro primeiro, depois os de outros, cada grupo na ordem em que foi guardado.
@@ -92,11 +106,13 @@ export function SavedWordPopover({
       anchor,
       { width: el.offsetWidth, height: el.offsetHeight },
       { width: window.innerWidth, height: window.innerHeight },
+      undefined,
+      minTop,
     )
     el.style.left = `${placed.left}px`
     el.style.top = `${placed.top}px`
     el.style.maxHeight = `${Math.min(460, placed.maxHeight)}px`
-  }, [rootRef, anchor.x, anchor.y, anchor.w, anchor.h, rows.length])
+  }, [rootRef, anchor.x, anchor.y, anchor.w, anchor.h, rows.length, minTop])
 
   return createPortal(
     <div
@@ -125,7 +141,7 @@ export function SavedWordPopover({
               <small>
                 {other && (
                   <>
-                    <span className={own.otherBook}>Saved in another book</span>
+                    <span className={own.otherBook}>{savedInOther(item, sourceNoun)}</span>
                     {bookTitles.get(item.bookId) ? ` · ${bookTitles.get(item.bookId)}` : ''}
                     {' · '}
                   </>
@@ -169,10 +185,10 @@ export function SavedWordPopover({
             type="button"
             className={base.action}
             onClick={onRemove}
-            title={hasOther ? 'Removes only what you saved in this book' : undefined}
+            title={hasOther ? `Removes only what you saved in this ${sourceNoun}` : undefined}
           >
             <Trash size={13} aria-hidden />
-            {hasOther ? 'Remove from this book' : 'Remove'}
+            {hasOther ? `Remove from this ${sourceNoun}` : 'Remove'}
           </button>
         )}
       </div>

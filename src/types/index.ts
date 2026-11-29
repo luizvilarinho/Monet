@@ -233,13 +233,14 @@ export interface Document {
   alias?: string
 }
 
-// PDF e EPUB dividem a MESMA tabela `books`; `format` é o discriminante que
-// obriga o compilador a fazer cada consumidor dizer com qual dos dois está
+// PDF, EPUB e vídeo dividem a MESMA tabela `books`; `format` é o discriminante
+// que obriga o compilador a fazer cada consumidor dizer com qual dos três está
 // lidando (é isso que substitui a separação em tabelas).
 //
-// `totalPages`/`lastPage` são o ordinal de leitura nos dois formatos: número
-// de página no PDF, índice de *location* no EPUB. `zoom` é a escala de
-// visualização persistida, comum aos dois.
+// `totalPages`/`lastPage` são o ordinal de leitura nos três formatos: número
+// de página no PDF, índice de *location* no EPUB, segundos no vídeo. `zoom` é
+// a escala de visualização persistida, comum aos três (no EPUB e no vídeo, o
+// tamanho do texto).
 interface BookBase {
   id: string
   title: string
@@ -269,7 +270,16 @@ export interface EpubBook extends BookBase {
   locationsJson: string | null
 }
 
-export type Book = PdfBook | EpubBook
+// Vídeo do YouTube com transcrição: `filePath` é o arquivo da transcrição com
+// tempos (`books/<id>.video.json`) e `author` é o canal.
+export interface VideoBook extends BookBase {
+  format: 'video'
+  // totalPages = duração em segundos; lastPage = posição em segundos inteiros.
+  videoId: string
+  resumeSec: number
+}
+
+export type Book = PdfBook | EpubBook | VideoBook
 
 export interface BookHighlightRect {
   x: number
@@ -308,6 +318,9 @@ export type VocabularyKind = 'word' | 'expression' | 'sentence'
 export type VocabularyAnchor =
   | { format: 'pdf'; page: number; start: number; end: number; rects: BookHighlightRect[] }
   | { format: 'epub'; cfiRange: string }
+  // No vídeo: `t` é o início (segundos) da frase onde a seleção começa; `from` e
+  // `to` são os índices das palavras do arquivo da transcrição (`to` exclusivo).
+  | { format: 'video'; t: number; from: number; to: number }
 
 // Palavra, expressão ou frase guardada de um livro (aba Vocabulary). Sem estado
 // de aprendizado: a lista só serve para reencontrar e levar ao caderno.

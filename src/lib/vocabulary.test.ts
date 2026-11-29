@@ -174,6 +174,18 @@ describe('parseVocabularyAnchor', () => {
     expect(parseVocabularyAnchor(raw)).toEqual({ format: 'epub', cfiRange: 'epubcfi(/6/4!/4/2,/1:0,/1:5)' })
   })
 
+  it('reads a video anchor', () => {
+    const raw = JSON.stringify({ format: 'video', t: 61.4, from: 120, to: 123 })
+    expect(parseVocabularyAnchor(raw)).toEqual({ format: 'video', t: 61.4, from: 120, to: 123 })
+  })
+
+  it('refuses a video anchor without words or with a time that does not read', () => {
+    expect(parseVocabularyAnchor('{"format":"video","t":60,"from":5,"to":5}')).toBeNull()
+    expect(parseVocabularyAnchor('{"format":"video","t":60,"from":7,"to":5}')).toBeNull()
+    expect(parseVocabularyAnchor('{"format":"video","t":"60","from":5,"to":6}')).toBeNull()
+    expect(parseVocabularyAnchor('{"format":"video","from":5,"to":6}')).toBeNull()
+  })
+
   it('refuses what is not an anchor', () => {
     expect(parseVocabularyAnchor('{nope')).toBeNull()
     expect(parseVocabularyAnchor('null')).toBeNull()

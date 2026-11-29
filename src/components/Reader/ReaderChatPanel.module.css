@@ -60,6 +60,18 @@
   min-width: 0;
 }
 
+/* Sem chave, o aviso do ModelSelector ("No API key · Settings") não quebra o
+   texto por cima dos botões: num painel estreito ele desce para uma linha
+   própria, alinhado à direita. Com chave, o cabeçalho fica como sempre. */
+.headerActions:has(> [role='status']) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.headerActions > [role='status'] {
+  white-space: nowrap;
+}
+
 /* O popover do ChatToolsMenu abre para CIMA por padrão (composer do chat
    principal). No header do painel ele ficaria fora da área visível; aqui
    invertemos para abrir para BAIXO. */

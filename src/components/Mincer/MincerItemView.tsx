@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowClockwise,
+  Books,
   ChatCircleText,
   Check,
   Copy,
@@ -24,6 +25,7 @@ import {
   getMincerChatFolderId,
 } from '../../hooks/useChat'
 import { renderMarkdown } from '../../lib/markdown'
+import { addVideoToLibrary, type AddVideoResult } from '../../lib/videoStudy'
 import {
   KIND_LABELS,
   MINCER_SAVE_FOLDER_KEY,
@@ -69,6 +71,8 @@ interface MincerItemViewProps {
   onSaveNote: (note: Note) => Promise<void>
   onNavigateToNote: (notebookId: string, noteId: string) => void
   onOpenChat: () => void
+  onOpenLibrary: () => void
+  onOpenBook: (bookId: string) => void
 }
 
 type Tab = 'summary' | 'text'
@@ -134,6 +138,8 @@ export function MincerItemView({
   onSaveNote,
   onNavigateToNote,
   onOpenChat,
+  onOpenLibrary,
+  onOpenBook,
 }: MincerItemViewProps) {
   const [item, setItem] = useState<MincerItem | null>(null)
   const [tab, setTab] = useState<Tab | null>(null)
@@ -145,6 +151,9 @@ export function MincerItemView({
   const [noteModalOpen, setNoteModalOpen] = useState(false)
   const [includeTranscript, setIncludeTranscript] = useState(false)
   const [copied, setCopied] = useState(false)
+  // "Study in Library": o mesmo link vai para o Library pelo caminho normal.
+  const [libraryResult, setLibraryResult] = useState<AddVideoResult | null>(null)
+  const [addingToLibrary, setAddingToLibrary] = useState(false)
   const progress = useMincerProgress(itemId)
 
   const load = useCallback(async () => {
@@ -277,6 +286,15 @@ export function MincerItemView({
     } catch (err) {
       setActionError(errorMessage(err))
     }
+  }
+
+  // O texto que o Mincer já tem não serve: não tem tempo. O Library busca a legenda.
+  async function handleStudyInLibrary() {
+    if (!item?.source) return
+    setAddingToLibrary(true)
+    setLibraryResult(null)
+    setLibraryResult(await addVideoToLibrary(item.source))
+    setAddingToLibrary(false)
   }
 
   function handleSendToChat() {
@@ -469,6 +487,18 @@ export function MincerItemView({
               Regenerate
             </button>
           )}
+          {item.kind === 'youtube' && item.status === 'done' && item.source && (
+            <button
+              type="button"
+              className={shared.secondary}
+              onClick={() => void handleStudyInLibrary()}
+              disabled={addingToLibrary}
+              title="Adds this video to the Library with a transcript synced to the video"
+            >
+              <Books size={14} aria-hidden="true" />
+              Study in Library
+            </button>
+          )}
           <button type="button" className={shared.danger} onClick={() => void handleDelete()}>
             <Trash size={14} aria-hidden="true" />
             Delete
@@ -494,6 +524,35 @@ export function MincerItemView({
           <button type="button" className={shared.linkButton} onClick={() => void handleSave(true)}>
             Save to another folder…
           </button>
+        </div>
+      )}
+
+      {libraryResult && (
+        <div className={styles.savedRow} role={libraryResult.ok ? 'status' : 'alert'}>
+          {libraryResult.ok ? (
+            <>
+              <span className={shared.muted}>
+                Added to the Library. It will be ready there in a moment.
+                {libraryResult.fromPlaylist && ' Only this video was added, not the playlist.'}
+              </span>
+              <button type="button" className={shared.linkButton} onClick={onOpenLibrary}>
+                Open Library
+              </button>
+            </>
+          ) : (
+            <>
+              <span className={shared.error}>{libraryResult.message}</span>
+              {libraryResult.openBookId && (
+                <button
+                  type="button"
+                  className={shared.linkButton}
+                  onClick={() => onOpenBook(libraryResult.openBookId!)}
+                >
+                  Open
+                </button>
+              )}
+            </>
+          )}
         </div>
       )}
 

@@ -72,3 +72,34 @@ describe('placeFloatingPanel', () => {
     expect(above.maxHeight).toBe(220 - 8 - 8)
   })
 })
+
+describe('placeFloatingPanel with a top limit (the video player stays uncovered)', () => {
+  const minTop = 420
+
+  it('opens below the selection as always when there is room', () => {
+    expect(placeFloatingPanel({ x: 300, y: 500, w: 80, h: 20 }, { width: 340, height: 200 }, viewport, 8, minTop))
+      .toEqual({ left: 300, top: 528, maxHeight: 800 - 8 - 528 })
+  })
+
+  it('without room on either side, it covers the selection from the bottom edge up, instead of shrinking', () => {
+    // Acima da seleção cabem só 600 - 8 - 420 = 172 px; abaixo, 800 - 8 - 628 = 164.
+    const r = placeFloatingPanel({ x: 300, y: 600, w: 80, h: 20 }, panel, viewport, 8, minTop)
+    expect(r).toEqual({ left: 300, top: 800 - 8 - 276, maxHeight: 276 })
+  })
+
+  it('never opens above the limit: a panel taller than the room starts at the limit, with a shorter height', () => {
+    const r = placeFloatingPanel({ x: 300, y: 600, w: 80, h: 20 }, { width: 340, height: 500 }, viewport, 8, minTop)
+    expect(r).toEqual({ left: 300, top: minTop, maxHeight: 800 - 8 - minTop })
+  })
+
+  it('opens above the selection when it fits between the limit and the selection', () => {
+    const r = placeFloatingPanel({ x: 300, y: 760, w: 80, h: 20 }, { width: 340, height: 200 }, viewport, 8, minTop)
+    expect(r.top).toBe(760 - 8 - 200)
+  })
+
+  it('an anchor above the limit opens the panel from the limit', () => {
+    const r = placeFloatingPanel({ x: 300, y: 100, w: 80, h: 20 }, { width: 340, height: 200 }, viewport, 8, minTop)
+    expect(r.top).toBe(minTop)
+    expect(r.maxHeight).toBe(800 - 8 - minTop)
+  })
+})

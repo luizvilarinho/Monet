@@ -17,6 +17,7 @@ import { appendToggleToContent } from './components/ChatPanel/SaveToNoteModal'
 import { Library } from './components/Library/Library'
 import { Mincer } from './components/Mincer/Mincer'
 import { useMincerJob } from './hooks/useMincerJob'
+import { useVideoStudy } from './hooks/useVideoStudy'
 import { DocumentsModal } from './components/DocumentsModal/DocumentsModal'
 import { KnowledgeBaseModal } from './components/KnowledgeBaseModal/KnowledgeBaseModal'
 import { Editor } from './components/Editor/Editor'
@@ -2303,6 +2304,14 @@ function App() {
   }, [])
   const openBookInLibraryRef = useRef(openBookInLibrary)
   openBookInLibraryRef.current = openBookInLibrary
+  // Vídeos a caminho do Library (fila do Mincer): o aviso de pronto vale em
+  // qualquer modo, e nada abre sozinho.
+  const videoStudy = useVideoStudy(mincerJob.revision, (book) =>
+    setNotice({
+      message: `Ready to study: ${book.title}`,
+      action: { label: 'Open', onClick: () => openBookInLibrary(book.id) },
+    })
+  )
   useEffect(() => {
     let cancelled = false
     const unlisteners: Array<() => void> = []
@@ -4715,6 +4724,8 @@ function App() {
             }}
             onNavigateToNote={handleNavigateToNote}
             onOpenChat={() => setActiveMode('chat')}
+            onOpenLibrary={() => setActiveMode('library')}
+            onOpenBook={openBookInLibrary}
           />
         </div>
       ) : activeMode === 'library' ? (
@@ -4733,6 +4744,8 @@ function App() {
             onOpenSettingsSection={handleOpenSettingsSection}
             mincerRecording={mincerJob.recording}
             disabledNotebookIds={disabledNotebookIds}
+            videoStudy={videoStudy}
+            missingApiKey={apiKeyChecked && !hasApiKey}
           />
         </div>
       ) : activeMode === 'chat' ? (

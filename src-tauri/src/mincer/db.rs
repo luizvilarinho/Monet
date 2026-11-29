@@ -157,13 +157,14 @@ pub(crate) fn get_item(app: &AppHandle, id: &str) -> Result<Option<MincerItem>, 
     })
 }
 
+// O histórico do Mincer: os itens de estudo de vídeo só aparecem no Library.
 pub(crate) fn list_items(app: &AppHandle) -> Result<Vec<MincerItemSummary>, String> {
     with_db(app, |conn| {
         let mut stmt = conn
             .prepare(
                 "SELECT id, kind, title, status, stage, progress_current, progress_total, error,
                     created_at, updated_at, unseen, sent_to_notebook_at, queued_at
-                 FROM mincer_items ORDER BY created_at DESC",
+                 FROM mincer_items WHERE kind <> 'youtube_study' ORDER BY created_at DESC",
             )
             .map_err(|e| format!("mincer db: {}", e))?;
         let rows = stmt
@@ -349,6 +350,88 @@ pub(crate) fn item_ids(app: &AppHandle) -> Result<HashSet<String>, String> {
             .query_map([], |r| r.get::<_, String>(0))
             .map_err(|e| format!("mincer db: {}", e))?;
         rows.collect::<Result<HashSet<_>, _>>()
+            .map_err(|e| format!("mincer db: {}", e))
+    })
+}
+
+// Item de estudo de vídeo do Library (study.rs): kind 'youtube_study', com o
+// estado em `study` (JSON). Sem modelo, resumo nem transcrição.
+pub(crate) struct StudyRow {
+    pub(crate) id: String,
+    pub(crate) title: String,
+    pub(crate) source: Option<String>,
+    pub(crate) status: String,
+    pub(crate) stage: Option<String>,
+    pub(crate) progress_current: i64,
+    pub(crate) progress_total: i64,
+    pub(crate) error: Option<String>,
+    pub(crate) created_at: i64,
+    pub(crate) study: Option<String>,
+}
+
+pub(crate) fn insert_study_queued(
+    app: &AppHandle,
+    id: &str,
+    title: &str,
+    source: &str,
+    study_json: &str,
+) -> Result<(), String> {
+    exec(
+        app,
+        "INSERT INTO mincer_items (id, kind, title, source, status, study, queued_at, force_summary,
+            created_at, updated_at)
+         VALUES (?1, 'youtube_study', ?2, ?3, 'queued', ?4, ?5, 0, ?5, ?5)",
+        params![id, title, source, study_json, now_ms()],
+    )
+}
+
+pub(crate) fn get_study(app: &AppHandle, id: &str) -> Result<Option<String>, String> {
+    with_db(app, |conn| {
+        conn.query_row(
+            "SELECT study FROM mincer_items WHERE id = ?1",
+            params![id],
+            |r| r.get::<_, Option<String>>(0),
+        )
+        .optional()
+        .map(Option::flatten)
+        .map_err(|e| format!("mincer db: {}", e))
+    })
+}
+
+pub(crate) fn set_study(app: &AppHandle, id: &str, study_json: &str) -> Result<(), String> {
+    exec(
+        app,
+        "UPDATE mincer_items SET study = ?2, updated_at = ?3 WHERE id = ?1",
+        params![id, study_json, now_ms()],
+    )
+}
+
+pub(crate) fn list_study_items(app: &AppHandle) -> Result<Vec<StudyRow>, String> {
+    with_db(app, |conn| {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, title, source, status, stage, progress_current, progress_total, error,
+                    created_at, study
+                 FROM mincer_items WHERE kind = 'youtube_study' ORDER BY created_at DESC",
+            )
+            .map_err(|e| format!("mincer db: {}", e))?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(StudyRow {
+                    id: r.get(0)?,
+                    title: r.get(1)?,
+                    source: r.get(2)?,
+                    status: r.get(3)?,
+                    stage: r.get(4)?,
+                    progress_current: r.get(5)?,
+                    progress_total: r.get(6)?,
+                    error: r.get(7)?,
+                    created_at: r.get(8)?,
+                    study: r.get(9)?,
+                })
+            })
+            .map_err(|e| format!("mincer db: {}", e))?;
+        rows.collect::<Result<Vec<_>, _>>()
             .map_err(|e| format!("mincer db: {}", e))
     })
 }

@@ -21,6 +21,9 @@ export interface MincerProps {
   onSaveNote: (note: Note) => Promise<void>
   onNavigateToNote: (notebookId: string, noteId: string) => void
   onOpenChat: () => void
+  // "Study in Library": abrir o Library, ou o livro que já está lá.
+  onOpenLibrary: () => void
+  onOpenBook: (bookId: string) => void
 }
 
 function loadSelectedId(): string | null {
@@ -31,7 +34,7 @@ function loadSelectedId(): string | null {
   }
 }
 
-export function Mincer({ job, missingApiKey, onOpenSettings, ...outputs }: MincerProps) {
+export function Mincer({ job, missingApiKey, onOpenSettings, onOpenLibrary, onOpenBook, ...outputs }: MincerProps) {
   const [items, setItems] = useState<MincerItemSummary[]>([])
   const [loaded, setLoaded] = useState(false)
   // Com gravação em curso, abre na tela New (aba Record), onde ficam Stop e Discard.
@@ -139,6 +142,8 @@ export function Mincer({ job, missingApiKey, onOpenSettings, ...outputs }: Mince
               setSelectedId(null)
               void reload()
             }}
+            onOpenLibrary={onOpenLibrary}
+            onOpenBook={onOpenBook}
             {...outputs}
           />
         ) : (
@@ -151,6 +156,8 @@ export function Mincer({ job, missingApiKey, onOpenSettings, ...outputs }: Mince
             onStarted={handleStarted}
             onQueued={() => void reload()}
             onOpenSettings={onOpenSettings}
+            onOpenLibrary={onOpenLibrary}
+            onOpenBook={onOpenBook}
           />
         )}
       </div>

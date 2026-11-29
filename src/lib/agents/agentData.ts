@@ -8,6 +8,7 @@ import {
   type TrackerDays,
   type TrackerQuery,
 } from '../trackers'
+import { formatClock } from '../videoTranscript'
 import { storage } from '../../storage'
 
 // Dados comuns aos agentes de plano (planner, coach; o tutor reusa): notas,
@@ -62,7 +63,12 @@ export async function loadPlanData(): Promise<PlanData> {
 
 // '"<title>" · <N> pages (PDF) · furthest highlight p. <n> · last opened p. <n>'
 // EPUB: '… · <N> locations (EPUB, not pages) · no highlights · last opened location <n>'
+// Vídeo: '"<title>" · video, <N> min · last watched at <mm:ss>'
 export function bookLine({ book, maxHighlightPage }: ReaderBookInfo): string {
+  if (book.format === 'video') {
+    const minutes = Math.max(1, Math.round(book.totalPages / 60))
+    return [`"${book.title}"`, `video, ${minutes} min`, `last watched at ${formatClock(book.resumeSec)}`].join(' · ')
+  }
   const epub = book.format === 'epub'
   const unit = epub ? 'location' : 'p.'
   return [

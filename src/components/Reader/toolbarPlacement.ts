@@ -39,19 +39,30 @@ export function placeSelectionToolbar(
 // Painel flutuante (popover de Translate): `position: fixed`, então tudo em
 // coordenadas da janela. Abre abaixo do anchor; sem espaço, acima; sem espaço
 // em nenhum dos dois, do lado que tem mais, com `maxHeight` reduzido (o painel
-// rola por dentro). Sempre a `margin` das bordas da janela.
+// rola por dentro). Sempre a `margin` das bordas da janela; com `minTop`, o
+// painel nunca fica acima dele (no vídeo, o player e a faixa de controles).
 export function placeFloatingPanel(
   anchor: PlacementAnchor,
   size: { width: number; height: number },
   viewport: { width: number; height: number },
   margin = EDGE_PX,
+  minTop?: number,
 ): { left: number; top: number; maxHeight: number } {
+  const topEdge = Math.max(margin, minTop ?? margin)
   const left = Math.max(margin, Math.min(anchor.x, viewport.width - size.width - margin))
-  const below = anchor.y + anchor.h + GAP_PX
+  // Com `minTop`, uma âncora que começa acima dele abre o painel a partir dele.
+  const below = minTop === undefined ? anchor.y + anchor.h + GAP_PX : Math.max(topEdge, anchor.y + anchor.h + GAP_PX)
   const spaceBelow = viewport.height - margin - below
-  const spaceAbove = anchor.y - GAP_PX - margin
+  const spaceAbove = anchor.y - GAP_PX - topEdge
   if (size.height <= spaceBelow) return { left, top: below, maxHeight: spaceBelow }
   if (size.height <= spaceAbove) return { left, top: anchor.y - GAP_PX - size.height, maxHeight: spaceAbove }
+  // Com `minTop` o espaço é curto (no vídeo, só a área da transcrição): sem lugar
+  // inteiro de nenhum lado, o painel cobre o trecho, rente à borda de baixo, em
+  // vez de encolher espremido entre o limite e o trecho.
+  if (minTop !== undefined) {
+    const top = Math.max(topEdge, viewport.height - margin - size.height)
+    return { left, top, maxHeight: Math.max(0, viewport.height - margin - top) }
+  }
   if (spaceBelow >= spaceAbove) return { left, top: below, maxHeight: Math.max(0, spaceBelow) }
-  return { left, top: margin, maxHeight: Math.max(0, spaceAbove) }
+  return { left, top: topEdge, maxHeight: Math.max(0, spaceAbove) }
 }

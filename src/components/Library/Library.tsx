@@ -1,12 +1,37 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Plus, X } from '@phosphor-icons/react'
+import { Check, CircleNotch, Plus, WarningCircle, Waveform, X, YoutubeLogo } from '@phosphor-icons/react'
 import type { Book, Note, Notebook, NoteType } from '../../types'
 import { storage } from '../../storage'
 import { booksDeleteFile, importBook } from '../../lib/books'
 import { ttsClearBook } from '../../lib/speech'
 import { filterBooks, showBookFilter } from '../../lib/bookList'
 import { LANGUAGE_CODES, languageName, languageTag } from '../../lib/language'
+import { getTranslateModel } from '../../lib/languageSettings'
+import {
+  emitMincerChanged,
+  getTranscriptionModel,
+  mincerCancel,
+  mincerListTranscriptionModels,
+  mincerResume,
+  splitMincerError,
+  type MincerModel,
+} from '../../lib/mincer'
+import {
+  CAPTION_CHOICES_MAX,
+  addVideoToLibrary,
+  audioCostTitle,
+  audioOffer,
+  captionLanguageName,
+  removeStudyItem,
+  studyLineState,
+  studyLineText,
+  videoStudyRetry,
+  type AudioSetup,
+  type VideoStudyItem,
+} from '../../lib/videoStudy'
 import { useConfirm } from '../../hooks/useConfirm'
+import { useMincerProgress } from '../../hooks/useMincerJob'
+import type { VideoStudyState } from '../../hooks/useVideoStudy'
 import {
   countReaderBookChatConversations,
   deleteChatFolderById,
@@ -15,6 +40,7 @@ import {
 } from '../../hooks/useChat'
 import { OPEN_BOOK_KEY } from '../../lib/libraryOpen'
 import { unlinkBookFromReaderNote } from '../../lib/readerNoteLink'
+import { formatClock } from '../../lib/videoTranscript'
 import {
   clearOpenDoc,
   clearOpenDocsFolderId,
@@ -29,6 +55,7 @@ import { DocsReader } from './DocsReader'
 import type { SettingsSection } from '../Settings/SettingsModal'
 import { EpubReader } from '../Reader/EpubReader'
 import { Reader } from '../Reader/Reader'
+import { VideoReader } from '../VideoReader/VideoReader'
 import styles from './Library.module.css'
 
 export interface LibraryProps {
@@ -55,7 +82,17 @@ export interface LibraryProps {
   // Cadernos com a IA desligada: a nota de perfil de língua de um deles não vale
   // para o professor de língua do chat dos leitores.
   disabledNotebookIds: ReadonlySet<string>
+  // Vídeos a caminho do Library (o `useVideoStudy` do App): as linhas em
+  // preparo e o aviso de quando um fica pronto.
+  videoStudy: VideoStudyState
+  // Sem chave do OpenRouter: a linha sem legenda pede a chave antes do áudio.
+  missingApiKey: boolean
 }
+
+// O último aviso de vídeo pronto já mostrado na faixa. Fica no módulo porque o
+// Library desmonta ao trocar de modo: o aviso de um vídeo que ficou pronto com
+// o Library fechado aparece uma vez, na volta.
+let shownReadySeq = 0
 
 // Mesma pasta escolhida duas vezes (Windows: caixa e barra final variam).
 function normalizeRoot(root: string): string {
@@ -77,11 +114,249 @@ function languageOptions(current: string): readonly string[] {
   return current && !known.includes(current) ? [...known, current] : known
 }
 
-// Progresso em % nos dois formatos (no EPUB, `lastPage`/`totalPages` são
+// Progresso em % no PDF e no EPUB (no EPUB, `lastPage`/`totalPages` são
 // locations, não páginas).
 function progressPercent(book: Book): number {
   if (book.totalPages <= 0) return 0
   return Math.min(100, Math.round((book.lastPage / book.totalPages) * 100))
+}
+
+// Coluna Progress: o vídeo mostra o tempo ("0:13 of 0:50"), não a %.
+function progressText(book: Book): string {
+  if (book.lastOpenedAt === null) return '—'
+  if (book.format === 'video') {
+    return `${formatClock(book.resumeSec, false)} of ${formatClock(book.totalPages, false)}`
+  }
+  return `${progressPercent(book)}%`
+}
+
+// Coluna Length: páginas no PDF, minutos no vídeo (`totalPages` são segundos).
+// As locations do EPUB não são uma medida para o usuário.
+function lengthText(book: Book): string {
+  switch (book.format) {
+    case 'pdf':
+      return `${book.totalPages} p.`
+    case 'epub':
+      return '—'
+    case 'video':
+      return minutesText(book.totalPages)
+  }
+}
+
+function minutesText(seconds: number): string {
+  return `${Math.max(1, Math.round(seconds / 60))} min`
+}
+
+interface VideoStudyRowProps {
+  item: VideoStudyItem
+  // O item ficou pronto e o registro do livro falhou: a mensagem da falha.
+  registerError: string | undefined
+  // Chave, modelo de transcrição e preço: a oferta de transcrever o áudio.
+  audioSetup: AudioSetup
+  onOpenSettingsSection: (section: SettingsSection) => void
+  onError: (message: string) => void
+}
+
+// Linha de um vídeo a caminho do Library: a etapa escrita e o que dá para fazer
+// com ele. Não abre nada ao clicar: o vídeo só se abre depois de pronto.
+function VideoStudyRow({ item, registerError, audioSetup, onOpenSettingsSection, onError }: VideoStudyRowProps) {
+  const progress = useMincerProgress(item.id)
+  const [busy, setBusy] = useState(false)
+  const state = studyLineState(item, registerError !== undefined)
+  const preparing = state === 'queued' || state === 'running' || state === 'finishing'
+  // O áudio é oferecido sem legenda e com legenda só em outra língua (não em
+  // `choose_language`: o áudio baixado seria o de uma dublagem).
+  const audio = state === 'no_captions' || state === 'other_language' ? audioOffer(item, audioSetup) : null
+  const current = progress?.current ?? item.progressCurrent
+  const total = progress?.total ?? item.progressTotal
+  const title = item.video?.title || item.title
+  const language = item.video?.language ?? ''
+  // O detalhe técnico da falha fica na dica da linha.
+  const detail =
+    state === 'register_error'
+      ? registerError
+      : state === 'error' && item.error
+        ? (splitMincerError(item.error).detail ?? undefined)
+        : undefined
+
+  async function run(action: () => Promise<unknown>) {
+    setBusy(true)
+    try {
+      await action()
+    } catch (e) {
+      onError(splitMincerError(e instanceof Error ? e.message : String(e)).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Volta à fila com a faixa de legenda dada e o modelo de pontuação atual (no
+  // modo áudio, com o modelo de transcrição atual).
+  function retry(captionLang: string | null) {
+    return run(async () => {
+      await videoStudyRetry(item.id, {
+        mode: item.request.mode,
+        captionLang,
+        punctuationModel: getTranslateModel(),
+        transcriptionModel: item.request.mode === 'audio' ? getTranscriptionModel() : null,
+      })
+      await emitMincerChanged()
+    })
+  }
+
+  // Transcreve o áudio com o modelo atual do Settings (numa nova tentativa, a
+  // troca de modelo vale).
+  function transcribeAudio() {
+    return run(async () => {
+      await videoStudyRetry(item.id, {
+        mode: 'audio',
+        captionLang: null,
+        punctuationModel: null,
+        transcriptionModel: getTranscriptionModel(),
+      })
+      await emitMincerChanged()
+    })
+  }
+
+  function transcribeButton(label: string, cost: string | null) {
+    return (
+      <button
+        key="transcribe"
+        type="button"
+        className={styles.secondary}
+        onClick={() => void transcribeAudio()}
+        disabled={busy}
+        title={audioCostTitle(cost)}
+        aria-label={`${label}: ${title}`}
+      >
+        <Waveform size={14} aria-hidden />
+        {label}
+      </button>
+    )
+  }
+
+  function openSettings(section: SettingsSection) {
+    return action('Open Settings', () => onOpenSettingsSection(section), styles.secondary, 'settings')
+  }
+
+  function resume() {
+    return run(async () => {
+      await mincerResume(item.id)
+      await emitMincerChanged()
+    })
+  }
+
+  function action(label: string, onClick: () => void, className = styles.secondary, key = label) {
+    return (
+      <button
+        key={key}
+        type="button"
+        className={className}
+        onClick={onClick}
+        disabled={busy}
+        aria-label={`${label}: ${title}`}
+      >
+        {label}
+      </button>
+    )
+  }
+
+  function actions() {
+    const remove = action('Remove', () => void run(() => removeStudyItem(item)), styles.danger)
+    switch (state) {
+      case 'queued':
+      case 'running':
+        return action('Cancel', () => void run(() => mincerCancel(item.id)))
+      case 'finishing':
+        return null
+      case 'register_error':
+        return [action('Try again', () => void retry(item.request.captionLang)), remove]
+      case 'other_language':
+        return [
+          ...item.languages
+            .slice(0, CAPTION_CHOICES_MAX)
+            .map((key) =>
+              action(`Use ${captionLanguageName(key)} captions`, () => void retry(key), styles.secondary, key),
+            ),
+          audio?.kind === 'ready' && transcribeButton(`Transcribe audio · about ${audio.minutes} min`, audio.cost),
+          remove,
+        ]
+      case 'choose_language':
+        return [
+          ...item.languages.map((key) =>
+            action(captionLanguageName(key), () => void retry(key), styles.secondary, key),
+          ),
+          remove,
+        ]
+      case 'no_captions':
+        if (audio?.kind === 'ready') return [transcribeButton('Transcribe audio', audio.cost), remove]
+        return [openSettings(audio?.kind === 'no_key' ? 'openrouter' : 'mincer'), remove]
+      case 'live':
+        return remove
+      case 'error':
+        // A falha do áudio costuma ser do modelo: a nova tentativa usa o atual.
+        if (item.request.mode === 'audio') {
+          return [
+            action('Try again', () => void transcribeAudio()),
+            openSettings(audioSetup.hasKey ? 'mincer' : 'openrouter'),
+            remove,
+          ]
+        }
+        // Um `done` sem desfecho lido não volta pelo Resume do Mincer: refaz o pedido.
+        if (item.status === 'done') return [action('Try again', () => void retry(item.request.captionLang)), remove]
+        return [action('Try again', () => void resume()), remove]
+      case 'interrupted':
+        return [action('Resume', () => void resume()), remove]
+    }
+  }
+
+  return (
+    <tr>
+      <td className={styles.cellTitle}>
+        <div className={styles.studyTitle} title={title}>
+          <span className={`${styles.formatBadge} ${styles.formatBadgeVideo}`}>video</span>
+          {title}
+        </div>
+        <div
+          className={preparing ? styles.studyState : `${styles.studyState} ${styles.studyStateWarn}`}
+          title={detail}
+          aria-live="polite"
+        >
+          {preparing ? (
+            <CircleNotch size={13} className={`${styles.studyStateIcon} ${styles.studySpin}`} aria-hidden />
+          ) : (
+            <WarningCircle size={13} className={styles.studyStateIcon} aria-hidden />
+          )}
+          <span>{studyLineText(item, progress, registerError !== undefined, audio)}</span>
+        </div>
+        {state === 'running' && total > 1 && (
+          <div
+            className={styles.studyBar}
+            role="progressbar"
+            aria-label="Progress"
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-valuenow={current}
+          >
+            <div className={styles.studyBarFill} style={{ width: `${Math.min(100, (current / total) * 100)}%` }} />
+          </div>
+        )}
+      </td>
+      <td className={styles.cellAuthor}>{item.video?.channel || '—'}</td>
+      <td className={styles.cellMeta}>
+        <span className={styles.languageBadge} title={language ? languageName(language) : 'Language not set'}>
+          {languageTag(language)}
+        </span>
+      </td>
+      <td className={styles.cellMeta}>{item.video ? minutesText(item.video.durationSec) : '—'}</td>
+      <td className={styles.cellMeta}>—</td>
+      <td className={styles.cellMeta}>{formatDate(item.createdAt)}</td>
+      <td className={styles.cellMeta}>—</td>
+      <td className={styles.cellActions}>
+        <div className={styles.studyActions}>{actions()}</div>
+      </td>
+    </tr>
+  )
 }
 
 export function Library({
@@ -95,10 +370,17 @@ export function Library({
   onOpenSettingsSection,
   mincerRecording,
   disabledNotebookIds,
+  videoStudy,
+  missingApiKey,
 }: LibraryProps) {
   const [books, setBooks] = useState<Book[]>([])
   const [loading, setLoading] = useState(true)
   const [importing, setImporting] = useState(false)
+  // Painel do "Add video" (no próprio Library, sem modal).
+  const [addVideoOpen, setAddVideoOpen] = useState(false)
+  const [videoLink, setVideoLink] = useState('')
+  const [addingVideo, setAddingVideo] = useState(false)
+  const [addVideoError, setAddVideoError] = useState<{ message: string; openBookId?: string } | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [openBook, setOpenBook] = useState<Book | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -108,11 +390,11 @@ export function Library({
   // "Change"/"Choose" da faixa do import abrem a edição com o foco na língua.
   const focusLanguageRef = useRef(false)
   const languageSelectRef = useRef<HTMLSelectElement>(null)
-  // Faixa de aviso do último import (some em 12 s, ao fechar ou em outro import).
+  // Faixa de aviso do último import ou do último vídeo pronto (some em 12 s, ao
+  // fechar ou no aviso seguinte). `book` null é um recado só de texto.
   const [importNotice, setImportNotice] = useState<{
-    bookId: string
-    title: string
-    language: string
+    book: { id: string; title: string; language: string; video: boolean } | null
+    notes: string[]
   } | null>(null)
   const [bookFilter, setBookFilter] = useState('')
   // Pastas de documentação .md: persistidas em localStorage (id + root +
@@ -177,6 +459,62 @@ export function Library({
     return () => window.clearTimeout(timer)
   }, [importNotice])
 
+  // Um vídeo virou livro (useVideoStudy): entra na lista. O livro que já está
+  // em memória fica como está, para não perder o que um leitor acabou de mudar.
+  const booksRevisionRef = useRef(videoStudy.booksRevision)
+  useEffect(() => {
+    if (videoStudy.booksRevision === booksRevisionRef.current) return
+    booksRevisionRef.current = videoStudy.booksRevision
+    let cancelled = false
+    void storage
+      .getBooks()
+      .then((loaded) => {
+        if (cancelled) return
+        setBooks((prev) => {
+          const known = new Map(prev.map((b) => [b.id, b]))
+          return loaded.map((b) => known.get(b.id) ?? b)
+        })
+      })
+      .catch((e) => {
+        if (!cancelled) setErrorMessage(e instanceof Error ? e.message : String(e))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [videoStudy.booksRevision])
+
+  useEffect(() => {
+    const ready = videoStudy.lastReady
+    if (!ready || ready.seq <= shownReadySeq) return
+    shownReadySeq = ready.seq
+    setImportNotice({
+      book: { id: ready.bookId, title: ready.title, language: ready.language, video: true },
+      notes: ready.notes,
+    })
+  }, [videoStudy.lastReady])
+
+  // Catálogo dos modelos de transcrição, pelo preço que a linha sem legenda
+  // mostra. Lido uma vez, só quando alguma linha oferece o áudio; falhou, o
+  // custo fica desconhecido.
+  const [transcriptionModels, setTranscriptionModels] = useState<MincerModel[] | null>(null)
+  const offersAudio = videoStudy.items.some(
+    (item) => item.status === 'done' && (item.outcome === 'no_captions' || item.outcome === 'other_language'),
+  )
+  useEffect(() => {
+    if (!offersAudio || missingApiKey || transcriptionModels) return
+    let cancelled = false
+    mincerListTranscriptionModels()
+      .then((models) => {
+        if (!cancelled) setTranscriptionModels(models)
+      })
+      .catch(() => {
+        if (!cancelled) setTranscriptionModels([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [offersAudio, missingApiKey, transcriptionModels])
+
   useEffect(() => {
     if (!editingId || !focusLanguageRef.current) return
     focusLanguageRef.current = false
@@ -191,12 +529,37 @@ export function Library({
       const book = await importBook()
       if (book) {
         setBooks((prev) => [book, ...prev])
-        setImportNotice({ bookId: book.id, title: book.title, language: book.language ?? '' })
+        setImportNotice({
+          book: { id: book.id, title: book.title, language: book.language ?? '', video: false },
+          notes: [],
+        })
       }
     } catch (e) {
       setErrorMessage(e instanceof Error ? e.message : String(e))
     } finally {
       setImporting(false)
+    }
+  }
+
+  function closeAddVideo() {
+    setAddVideoOpen(false)
+    setVideoLink('')
+    setAddVideoError(null)
+  }
+
+  async function handleAddVideo() {
+    if (addingVideo) return
+    setAddingVideo(true)
+    setAddVideoError(null)
+    const result = await addVideoToLibrary(videoLink)
+    setAddingVideo(false)
+    if (!result.ok) {
+      setAddVideoError({ message: result.message, openBookId: result.openBookId })
+      return
+    }
+    closeAddVideo()
+    if (result.fromPlaylist) {
+      setImportNotice({ book: null, notes: ['Only this video was added, not the playlist.'] })
     }
   }
 
@@ -235,25 +598,29 @@ export function Library({
   // Devolve se o livro saiu da Library.
   async function handleDelete(book: Book): Promise<boolean> {
     // O que vai junto com o livro, para a confirmação dizer.
-    const highlightCount = await storage
-      .getHighlights(book.id)
-      .then((list) => list.length)
-      .catch(() => null)
     const conversations = plural(
       countReaderBookChatConversations(book.id),
       'chat conversation',
     )
-    const highlights =
-      highlightCount === null ? 'highlights' : plural(highlightCount, 'highlight')
-    const ok = await confirm(
-      `Delete "${book.title}"? This also deletes its ${highlights} and ${conversations}. Its vocabulary list and saved audio are deleted too. Quotes already saved in your notes, and vocabulary already sent to a note, are kept.`,
-      {
-        title: 'Delete book',
-        confirmLabel: 'Delete book',
-        cancelLabel: 'Cancel',
-        destructive: true,
-      },
-    )
+    let message: string
+    if (book.format === 'video') {
+      message = `Delete "${book.title}"? This also deletes its transcript, its vocabulary list and ${conversations}. Quotes already saved in your notes, and vocabulary already sent to a note, are kept.`
+    } else {
+      const highlightCount = await storage
+        .getHighlights(book.id)
+        .then((list) => list.length)
+        .catch(() => null)
+      const highlights =
+        highlightCount === null ? 'highlights' : plural(highlightCount, 'highlight')
+      message = `Delete "${book.title}"? This also deletes its ${highlights} and ${conversations}. Its vocabulary list and saved audio are deleted too. Quotes already saved in your notes, and vocabulary already sent to a note, are kept.`
+    }
+    const label = book.format === 'video' ? 'Delete video' : 'Delete book'
+    const ok = await confirm(message, {
+      title: label,
+      confirmLabel: label,
+      cancelLabel: 'Cancel',
+      destructive: true,
+    })
     if (!ok) return false
     setErrorMessage(null)
     try {
@@ -427,7 +794,33 @@ export function Library({
     )
   }
 
-  if (openBook) {
+  if (openBook?.format === 'video') {
+    return (
+      <>
+        <VideoReader
+          book={openBook}
+          onBack={closeReader}
+          onBookChange={handleBookChange}
+          onBookLanguageChange={(language) => handleBookLanguageChange(openBook.id, language)}
+          onLoadError={() => localStorage.removeItem(OPEN_BOOK_KEY)}
+          notebooks={notebooks}
+          notes={notes}
+          noteTypes={noteTypes}
+          onCreateNotebook={onCreateNotebook}
+          onCreateNote={onCreateNote}
+          onSaveNote={onSaveNote}
+          onOpenSettings={onOpenSettings}
+          onOpenSettingsSection={onOpenSettingsSection}
+          mincerRecording={mincerRecording}
+          disabledNotebookIds={disabledNotebookIds}
+          onRemoveBook={() => void handleRemoveOpenBook(openBook)}
+        />
+        {confirmModal}
+      </>
+    )
+  }
+
+  if (openBook?.format === 'pdf') {
     return (
       <>
         <Reader
@@ -453,7 +846,19 @@ export function Library({
     )
   }
 
-  const noticeBook = importNotice ? books.find((b) => b.id === importNotice.bookId) : undefined
+  const noticeBook = importNotice?.book ? books.find((b) => b.id === importNotice.book?.id) : undefined
+  const addVideoErrorBook = addVideoError?.openBookId
+    ? books.find((b) => b.id === addVideoError.openBookId)
+    : undefined
+  // O item que já virou livro (a fila ainda não o soltou) não aparece duas vezes.
+  const studyItems = videoStudy.items.filter((item) => !books.some((b) => b.id === item.id))
+  // O modelo é relido a cada render: a troca no Settings vale na volta.
+  const transcriptionModel = getTranscriptionModel()
+  const audioSetup: AudioSetup = {
+    hasKey: !missingApiKey,
+    model: transcriptionModel,
+    pricePerSecond: transcriptionModels?.find((m) => m.id === transcriptionModel)?.pricePerSecond ?? null,
+  }
 
   return (
     <div className={styles.library}>
@@ -468,6 +873,15 @@ export function Library({
           >
             <Plus size={12} aria-hidden />
             Add docs folder
+          </button>
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={() => (addVideoOpen ? closeAddVideo() : setAddVideoOpen(true))}
+            aria-expanded={addVideoOpen}
+          >
+            <YoutubeLogo size={14} aria-hidden />
+            Add video
           </button>
           <button
             type="button"
@@ -497,26 +911,102 @@ export function Library({
       )}
 
       <div className={styles.body}>
+        {addVideoOpen && (
+          <section
+            className={styles.addVideo}
+            aria-label="Add video"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') closeAddVideo()
+            }}
+          >
+            <div className={styles.addVideoRow}>
+              <input
+                className={`${styles.editInput} ${styles.addVideoInput}`}
+                value={videoLink}
+                onChange={(e) => {
+                  setVideoLink(e.target.value)
+                  setAddVideoError(null)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleAddVideo()
+                }}
+                placeholder="Paste a YouTube link"
+                aria-label="YouTube link"
+                autoFocus
+              />
+              <button
+                type="button"
+                className={styles.primary}
+                onClick={() => void handleAddVideo()}
+                disabled={addingVideo}
+              >
+                Add
+              </button>
+              <button
+                type="button"
+                className={styles.noticeDismiss}
+                onClick={closeAddVideo}
+                aria-label="Close"
+                title="Close"
+              >
+                <X size={14} aria-hidden />
+              </button>
+            </div>
+            <p className={styles.addVideoHelp}>
+              The video plays from YouTube inside Monet, and watching it sends basic data to YouTube. The
+              transcript stays with you, even offline. When the video has captions, it takes a few seconds
+              and costs nothing.
+            </p>
+            {addVideoError && (
+              <p className={styles.addVideoError} role="alert">
+                <span>{addVideoError.message}</span>
+                {addVideoErrorBook && (
+                  <button
+                    type="button"
+                    className={styles.noticeAction}
+                    onClick={() => openReader(addVideoErrorBook)}
+                  >
+                    Open
+                  </button>
+                )}
+              </p>
+            )}
+          </section>
+        )}
         {importNotice && (
           <div className={styles.importNotice} role="status">
             <Check size={13} aria-hidden />
             <span className={styles.importNoticeText}>
-              Imported <b>{importNotice.title}</b>.{' '}
-              {importNotice.language ? (
+              {importNotice.book && (
                 <>
-                  Language detected: <b>{languageName(importNotice.language)}</b>.
+                  {importNotice.book.video ? 'Added' : 'Imported'} <b>{importNotice.book.title}</b>.{' '}
+                  {importNotice.book.language ? (
+                    <>
+                      Language detected: <b>{languageName(importNotice.book.language)}</b>.
+                    </>
+                  ) : (
+                    'Language not detected.'
+                  )}{' '}
                 </>
-              ) : (
-                'Language not detected.'
               )}
+              {importNotice.notes.join(' ')}
             </span>
+            {noticeBook && importNotice.book?.video && (
+              <button
+                type="button"
+                className={styles.noticeAction}
+                onClick={() => openReader(noticeBook)}
+              >
+                Open
+              </button>
+            )}
             {noticeBook && (
               <button
                 type="button"
                 className={styles.noticeAction}
                 onClick={() => startEdit(noticeBook, true)}
               >
-                {importNotice.language ? 'Change' : 'Choose'}
+                {importNotice.book?.language ? 'Change' : 'Choose'}
               </button>
             )}
             <button
@@ -657,11 +1147,11 @@ export function Library({
               </li>
             ))}
           </ul>
-        ) : books.length === 0 ? (
+        ) : books.length === 0 && studyItems.length === 0 ? (
           <div className={styles.empty}>
             <p className={styles.emptyTitle}>No books yet.</p>
             <p className={styles.emptyHelp}>
-              Import a PDF or EPUB to start reading.
+              Import a PDF or EPUB, or add a YouTube video, to start.
             </p>
           </div>
         ) : (
@@ -676,16 +1166,19 @@ export function Library({
               aria-label="Filter books"
             />
           )}
-          {visibleBooks.length === 0 && (
+          {books.length > 0 && visibleBooks.length === 0 && (
             <p className={styles.filterEmpty}>No books match this filter.</p>
           )}
-          <table className={styles.table} hidden={visibleBooks.length === 0}>
+          <table
+            className={styles.table}
+            hidden={visibleBooks.length === 0 && studyItems.length === 0}
+          >
             <thead>
               <tr>
                 <th className={styles.colTitle}>Title</th>
                 <th className={styles.colAuthor}>Author</th>
                 <th className={styles.colLanguage}>Language</th>
-                <th className={styles.colPages}>Pages</th>
+                <th className={styles.colPages}>Length</th>
                 <th className={styles.colProgress}>Progress</th>
                 <th className={styles.colDate}>Added</th>
                 <th className={styles.colDate}>Last opened</th>
@@ -693,6 +1186,16 @@ export function Library({
               </tr>
             </thead>
             <tbody>
+              {studyItems.map((item) => (
+                <VideoStudyRow
+                  key={item.id}
+                  item={item}
+                  registerError={videoStudy.registerErrors[item.id]}
+                  audioSetup={audioSetup}
+                  onOpenSettingsSection={onOpenSettingsSection}
+                  onError={setErrorMessage}
+                />
+              ))}
               {visibleBooks.map((book) => {
                 const isEditing = editingId === book.id
                 return (
@@ -719,7 +1222,13 @@ export function Library({
                         />
                       ) : (
                         <>
-                          <span className={styles.formatBadge}>
+                          <span
+                            className={
+                              book.format === 'video'
+                                ? `${styles.formatBadge} ${styles.formatBadgeVideo}`
+                                : styles.formatBadge
+                            }
+                          >
                             {book.format}
                           </span>
                           {book.title}
@@ -772,18 +1281,16 @@ export function Library({
                         </span>
                       )}
                     </td>
-                    <td className={styles.cellMeta}>
-                      {book.format === 'epub' ? '—' : book.totalPages}
-                    </td>
+                    <td className={styles.cellMeta}>{lengthText(book)}</td>
                     <td
-                      className={styles.cellMeta}
+                      className={`${styles.cellMeta} ${styles.cellProgress}`}
                       title={
                         book.format === 'pdf' && book.lastOpenedAt !== null
                           ? `p. ${book.lastPage} of ${book.totalPages}`
                           : undefined
                       }
                     >
-                      {book.lastOpenedAt === null ? '—' : `${progressPercent(book)}%`}
+                      {progressText(book)}
                     </td>
                     <td className={styles.cellMeta}>{formatDate(book.addedAt)}</td>
                     <td className={styles.cellMeta}>

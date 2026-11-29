@@ -6,7 +6,7 @@ use super::sidecar::{self, JobCtx, JobError};
 
 const INVALID_URL: &str = "Invalid URL. Paste a valid YouTube link.";
 // Os clientes android e mweb contornam o PO Token do YouTube.
-const EXTRACTOR_ARGS: &str = "youtube:player_client=android,mweb";
+pub(crate) const EXTRACTOR_ARGS: &str = "youtube:player_client=android,mweb";
 const AUDIO_EXTS: [&str; 6] = ["m4a", "webm", "opus", "ogg", "mp4", "mp3"];
 
 // Só aceita link http(s) de host do YouTube com id de vídeo válido: a URL vai

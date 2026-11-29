@@ -86,6 +86,20 @@ describe('retellRangeLabel', () => {
 
   it('no items, no label', () => {
     expect(retellRangeLabel([], 'pdf')).toBe('')
+    expect(retellRangeLabel([], 'video')).toBe('')
+  })
+
+  const videoItem = (id: string, t: number) =>
+    item({ id, text: 'malle', page: Math.round(t), positionLabel: '', anchor: { format: 'video', t, from: 0, to: 1 } })
+
+  it('one time of the video', () => {
+    expect(retellRangeLabel([videoItem('a', 730.4), videoItem('b', 730.9)], 'video')).toBe('12:10')
+  })
+
+  it('a stretch of the video, by the lowest and the highest time', () => {
+    expect(retellRangeLabel([videoItem('a', 1050), videoItem('b', 730), videoItem('c', 900)], 'video')).toBe(
+      '12:10–17:30',
+    )
   })
 })
 

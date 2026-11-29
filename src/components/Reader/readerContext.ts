@@ -27,6 +27,9 @@ export interface ReaderContextInput {
   // Bloco do professor de língua (ver lib/teacherContext.ts), acrescentado ao fim.
   // Ausente, a saída é idêntica à de sempre.
   teacherBlock?: string
+  // Nomes da fonte e do texto para quem não é livro (o leitor de vídeo passa
+  // "Video" e "Transcript on screen"). Ausentes, a saída é idêntica à de sempre.
+  labels?: { source: string; text: string }
 }
 
 function normalizeWhitespace(s: string): string {
@@ -52,7 +55,7 @@ export function buildReaderContext(input: ReaderContextInput): string {
     "[Reading context — automatically attached; reflects the user's reading session at the moment this message was sent. Not visible to the user.]"
   )
   lines.push(
-    `Book: "${input.bookTitle}"${input.bookAuthor ? ` by ${input.bookAuthor}` : ''}`
+    `${input.labels?.source ?? 'Book'}: "${input.bookTitle}"${input.bookAuthor ? ` by ${input.bookAuthor}` : ''}`
   )
   lines.push(
     `Position: ${input.positionLabel ?? `page ${input.pageNum} of ${input.totalPages}`}`
@@ -61,7 +64,11 @@ export function buildReaderContext(input: ReaderContextInput): string {
 
   const pageText = normalizeWhitespace(input.pageText ?? '')
   if (pageText) {
-    lines.push(`Current page text: ${truncateWithMarker(pageText, PAGE_TEXT_BUDGET)}`)
+    lines.push(
+      `${input.labels?.text ?? 'Current page text'}: ${truncateWithMarker(pageText, PAGE_TEXT_BUDGET)}`
+    )
+  } else if (input.labels) {
+    lines.push(`${input.labels.text}: unavailable.`)
   } else {
     lines.push(
       'Current page text: unavailable (this page has no extractable text — likely a scanned PDF).'

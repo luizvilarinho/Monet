@@ -91,4 +91,6 @@ monet/
 └── MONET_PROJECT.md            # este arquivo
 ```
 
+**Comando Tauri novo:** além do `generate_handler!` em `src-tauri/src/lib.rs`, o nome da função entra em `src-tauri/permissions/app-commands.toml` (permissão `allow-app-commands`, liberada em `src-tauri/capabilities/default.json`), porque com esse arquivo o Tauri recusa todo comando do app fora da lista e só as janelas locais chamam, nunca uma página remota embutida num `iframe`; um teste em `lib.rs` falha se as duas listas divergirem.
+
 ---

@@ -169,6 +169,17 @@ describe('the actions bar, from the first frame', () => {
     for (const label of ['Listen', 'Add to note', 'Ask AI']) expect(button(label)!.disabled).toBe(false)
   })
 
+  it('"Change" names the language after the source: book by default, video in the video reader', () => {
+    render()
+    act(() => button('Change')!.click())
+    expect(dialog().querySelector('select[aria-label="Book language"]')).not.toBeNull()
+    expect(dialog().textContent).toContain('Book language')
+
+    render({ sourceNoun: 'video' })
+    expect(dialog().querySelector('select[aria-label="Video language"]')).not.toBeNull()
+    expect(dialog().textContent).not.toContain('Book language')
+  })
+
   it('"Save translation" of a saved item waits too, and works at the end', async () => {
     const onAddToVocabulary = vi.fn()
     render({ savedItem: true, onAddToVocabulary })

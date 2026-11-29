@@ -8,6 +8,7 @@ import type { PlanEntry, ReaderBookInfo } from './planNotes'
 import { isRadarProfileNote, radarFollowTerms, radarIgnoreText, radarSourcesText } from './radarProfile'
 import { findStudyProfile } from './studyProfile'
 import { addDaysKey, INBOX_NOTEBOOK_ID, isTaskBodyNote, QUICK_NOTES_NAME } from './tasks'
+import { formatClock } from './videoTranscript'
 
 // Mapa de foco: o bloco que diz ao modelo (do Radar e do Papers) e ao gerador
 // de consultas o que o usuário estuda e acompanha no escopo: perfil do Radar,
@@ -99,8 +100,12 @@ function isSubjectNotebook(nb: Notebook): boolean {
 }
 
 function readingText({ book }: ReaderBookInfo): string {
+  const title = `"${clip(oneLine(book.title), TITLE_MAX)}"`
+  if (book.format === 'video') {
+    return `${title} (video, ${formatClock(book.resumeSec)} of ${formatClock(book.totalPages)})`
+  }
   const where = book.format === 'epub' ? 'location' : 'p.'
-  return `"${clip(oneLine(book.title), TITLE_MAX)}" (${where} ${book.lastPage} of ${book.totalPages})`
+  return `${title} (${where} ${book.lastPage} of ${book.totalPages})`
 }
 
 // As notas que o mapa de foco (e a lista de tags do escopo) enxerga: ativas, fora

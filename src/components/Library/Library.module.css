@@ -344,6 +344,114 @@
   vertical-align: middle;
 }
 
+/* O vídeo se distingue dos livros na lista. */
+.formatBadgeVideo {
+  border-color: var(--accent-ai);
+  color: var(--accent-ai);
+}
+
+/* ─── Add video: painel no próprio Library e linhas em preparo ─────────── */
+.addVideo {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.addVideoRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.addVideoInput {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--control-lg);
+}
+
+.addVideoHelp {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: var(--lh-ui);
+}
+
+.addVideoError {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  color: var(--accent-warn);
+  font-size: 12px;
+}
+
+/* Linha de um vídeo a caminho: o título numa linha só e, embaixo, a etapa
+   (que pode quebrar: a coluna do título é estreita na janela mínima). */
+.studyTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.studyState {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1h);
+  margin-top: var(--space-1);
+  color: var(--accent-ai);
+  font-size: 12px;
+  line-height: var(--lh-ui);
+  white-space: normal;
+}
+
+.studyStateWarn {
+  color: var(--accent-warn);
+}
+
+.studyStateIcon {
+  flex-shrink: 0;
+  margin-top: var(--space-0);
+}
+
+.studySpin {
+  animation: studySpin 1s linear infinite;
+}
+
+@keyframes studySpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.studyBar {
+  max-width: 160px;
+  height: 4px;
+  margin-top: var(--space-1h);
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.studyBarFill {
+  height: 100%;
+  background: var(--accent-ai);
+  transition: width 0.3s ease;
+}
+
+.studyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1h);
+}
+
+.studyActions button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* Etiqueta da língua do livro ("FR"); "—" quando não reconhecida. */
 .languageBadge {
   display: inline-block;
@@ -423,6 +531,12 @@
   color: var(--text-muted, #7c7c93);
   font-size: 12px;
   white-space: nowrap;
+}
+
+/* O progresso de um vídeo ("12:10 of 48:30") quebra em duas linhas quando não
+   cabe na coluna; o "38%" dos livros não tem onde quebrar. */
+.cellProgress {
+  white-space: normal;
 }
 
 .cellActions {

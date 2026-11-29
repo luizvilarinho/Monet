@@ -37,6 +37,8 @@ export interface SendVocabularyModalProps {
   onSaveNote: (note: Note) => Promise<void>
   onConfirm: (choice: VocabularyDestinationChoice, includeTranslation: boolean) => void
   onClose: () => void
+  // O que o leitor abre: "book" (padrão) ou "video", nos textos da nota vinculada.
+  sourceNoun?: 'book' | 'video'
 }
 
 type Option = 'new' | 'current' | 'linked' | 'picked'
@@ -62,6 +64,7 @@ export function SendVocabularyModal({
   onSaveNote,
   onConfirm,
   onClose,
+  sourceNoun = 'book',
 }: SendVocabularyModalProps) {
   const linkedNote = useMemo(() => resolveLinkedNote(book.id, notes), [book.id, notes])
   // Onde uma nota nova pode nascer: nunca no Calendar, que costuma ser o primeiro da lista.
@@ -211,11 +214,11 @@ export function SendVocabularyModal({
                         onChange={() => setOption('linked')}
                       />
                       <span className={styles.optionText}>
-                        The book&apos;s note: {linkedNote.title.trim() || 'Untitled'}
+                        The {sourceNoun}&apos;s note: {linkedNote.title.trim() || 'Untitled'}
                       </span>
                     </label>
                     <div className={styles.optionSub}>
-                      {noteLabel(linkedNote, notebooks)} · linked to this book
+                      {noteLabel(linkedNote, notebooks)} · linked to this {sourceNoun}
                     </div>
                   </div>
                 )}

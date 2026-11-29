@@ -75,6 +75,43 @@ describe('SavedWordPopover with the shared stylesheet', () => {
     expect(labels).toEqual(expect.arrayContaining(['Listen', 'Translate here', 'Add this sentence', 'Find in book', 'Remove']))
   })
 
+  it('names the source of items saved elsewhere: another video, or a book', () => {
+    const fromVideo = {
+      ...ITEM,
+      id: 'item-2',
+      bookId: 'video-2',
+      anchor: { format: 'video', t: 12, from: 3, to: 4 },
+    } as unknown as VocabularyItem
+    const fromBook = {
+      ...ITEM,
+      id: 'item-3',
+      bookId: 'book-2',
+      anchor: { format: 'pdf', page: 12 },
+    } as unknown as VocabularyItem
+    act(() => {
+      root.render(
+        <SavedWordPopover
+          rootRef={rootRef}
+          anchor={{ x: 200, y: 300, w: 80, h: 20 }}
+          term="entrebâillée"
+          items={[fromVideo, fromBook]}
+          bookId="video-1"
+          bookTitles={new Map()}
+          onListen={vi.fn()}
+          onTranslateHere={vi.fn()}
+          onAddSentence={vi.fn()}
+          onRemove={vi.fn()}
+          onClose={vi.fn()}
+          sourceNoun="video"
+        />,
+      )
+    })
+    const text = rootRef.current!.textContent
+    expect(text).toContain('Saved in another video')
+    expect(text).toContain('Saved in a book')
+    expect(text).not.toContain('Saved in another book')
+  })
+
   it('stays anchored: placed by the selection, with no drag header and no resize handles', () => {
     const popover = rootRef.current!
     expect(popover.style.left).not.toBe('')

@@ -122,6 +122,9 @@ interface BookRow {
   locations_json: string | null
   // Coluna posterior (BOOKS_EXTRA_COLUMNS). Ausente/NULL = nunca verificada.
   language: string | null
+  // Colunas do vídeo (BOOKS_EXTRA_COLUMNS). NULL nos outros formatos.
+  resume_sec: number | null
+  video_id: string | null
 }
 
 interface AiResponseRow {
@@ -288,6 +291,14 @@ function rowToBook(r: BookRow): Book {
       format: 'epub',
       cfi: r.cfi ?? null,
       locationsJson: r.locations_json ?? null,
+    }
+  }
+  if (r.format === 'video') {
+    return {
+      ...common,
+      format: 'video',
+      videoId: r.video_id ?? '',
+      resumeSec: r.resume_sec ?? 0,
     }
   }
   // Qualquer outro valor — inclusive NULL/ausente em livros anteriores à v16
@@ -678,14 +689,19 @@ const NOTE_TYPES_EXTRA_COLUMNS = [
 ]
 
 // Colunas de books posteriores à v16. `language` = língua base do livro (ver
-// Book.language); NULL = nunca verificada.
-const BOOKS_EXTRA_COLUMNS = [{ name: 'language', ddl: 'language TEXT' }]
+// Book.language); NULL = nunca verificada. `resume_sec` e `video_id` são do
+// formato `video` (posição de retomada em segundos e id do vídeo); NULL nos outros.
+const BOOKS_EXTRA_COLUMNS = [
+  { name: 'language', ddl: 'language TEXT' },
+  { name: 'resume_sec', ddl: 'resume_sec REAL' },
+  { name: 'video_id', ddl: 'video_id TEXT' },
+]
 
 // Listas explícitas das leituras (iguais às interfaces *Row), não `*`: ver o
 // comentário do getNoteTypes. Incluem as colunas dos *_EXTRA_COLUMNS, então o
 // ensure da tabela roda antes de cada leitura.
 const BOOK_COLUMNS =
-  'id, title, author, file_path, total_pages, last_page, added_at, last_opened_at, zoom, format, cfi, locations_json, language'
+  'id, title, author, file_path, total_pages, last_page, added_at, last_opened_at, zoom, format, cfi, locations_json, language, resume_sec, video_id'
 const NOTE_COLUMNS =
   'id, notebook_id, subject_id, title, content, tags, date, created_at, updated_at, type_id, properties, archived_at'
 const NOTEBOOK_COLUMNS = 'id, name, created_at, updated_at, color'
@@ -1299,7 +1315,7 @@ export class TauriStorage implements StorageAdapter {
     return this.notesColumnsReady
   }
 
-  // `books.language`, no padrão do ensureNotesColumns: roda antes de toda
+  // Colunas de BOOKS_EXTRA_COLUMNS, no padrão do ensureNotesColumns: roda antes de toda
   // leitura e escrita de books (lista explícita BOOK_COLUMNS). Sem migration:
   // elas não rodam no DB de produção.
   private ensureBooksColumns(db: Database): Promise<void> {
@@ -1916,9 +1932,12 @@ export class TauriStorage implements StorageAdapter {
     // `language` só entra no INSERT, fora do DO UPDATE: um objeto Book antigo,
     // salvo pelo leitor com `last_page`, não pode sobrescrever a língua
     // (quem muda é o setBookLanguage).
+    //
+    // `resume_sec` é a posição do vídeo e é sobrescrita como o `cfi`; o
+    // `video_id`, como o `format`, só entra no INSERT.
     await db.execute(
-      `INSERT INTO books (id, title, author, file_path, total_pages, last_page, added_at, last_opened_at, zoom, format, cfi, locations_json, language)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+      `INSERT INTO books (id, title, author, file_path, total_pages, last_page, added_at, last_opened_at, zoom, format, cfi, locations_json, language, resume_sec, video_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
        ON CONFLICT(id) DO UPDATE SET
          title = excluded.title,
          author = excluded.author,
@@ -1926,7 +1945,8 @@ export class TauriStorage implements StorageAdapter {
          last_opened_at = excluded.last_opened_at,
          zoom = excluded.zoom,
          cfi = excluded.cfi,
-         locations_json = COALESCE(excluded.locations_json, locations_json)`,
+         locations_json = COALESCE(excluded.locations_json, locations_json),
+         resume_sec = excluded.resume_sec`,
       [
         b.id,
         b.title,
@@ -1942,6 +1962,8 @@ export class TauriStorage implements StorageAdapter {
         b.format === 'epub' ? b.cfi : null,
         b.format === 'epub' ? b.locationsJson : null,
         b.language,
+        b.format === 'video' ? b.resumeSec : null,
+        b.format === 'video' ? b.videoId : null,
       ]
     )
     this.scheduleCheckpoint()

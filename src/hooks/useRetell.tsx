@@ -9,7 +9,7 @@ import type { ShowReaderToast } from '../components/Reader/ReaderToast'
 
 export interface UseRetellParams {
   book: Book
-  format: 'pdf' | 'epub'
+  format: 'pdf' | 'epub' | 'video'
   items: VocabularyItem[]
   selectedIds: ReadonlySet<string>
   notes: Note[]

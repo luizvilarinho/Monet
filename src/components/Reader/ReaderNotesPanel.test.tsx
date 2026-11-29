@@ -40,6 +40,7 @@ interface Props {
   notes: Note[]
   linkVersion: number
   viewRequest: NoteViewRequest | null
+  sourceNoun?: 'book' | 'video'
 }
 
 function render(props: Props) {
@@ -58,6 +59,7 @@ function render(props: Props) {
         open
         onClose={vi.fn()}
         showToast={vi.fn()}
+        sourceNoun={props.sourceNoun}
       />,
     )
   })
@@ -136,6 +138,14 @@ describe('"Open" of the vocabulary: shows the note without linking it', () => {
     expect(getReaderNoteLink(BOOK.id)).toEqual({ notebookId: 'nb-book', noteId: 'note-book' })
     expect(bar()?.textContent).toContain('Not linked to this book')
     expect(backButton()).toBeDefined()
+  })
+
+  it('in the video reader the notice and the way back speak of the video', () => {
+    render({ notes, linkVersion: 0, viewRequest: null, sourceNoun: 'video' })
+    render({ notes, linkVersion: 0, viewRequest: request('note-vocab', 'nb-vocab'), sourceNoun: 'video' })
+    expect(host.querySelector('aside')!.getAttribute('aria-label')).toBe('Video notes')
+    expect(bar()?.textContent).toContain('Not linked to this video')
+    expect(bar()?.textContent).toContain("Back to the video's note")
   })
 
   it('"Back to the book\'s note" returns to the linked note, and the link never changed', () => {

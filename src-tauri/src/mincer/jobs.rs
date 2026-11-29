@@ -3,6 +3,7 @@
 // enfileira e chama start_next, que nunca bloqueia. O lock de MincerJobs só é
 // segurado para ler ou trocar o job ativo; nada de rede ou processo dentro de
 // with_doc_db.
+use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,11 +12,11 @@ use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::watch;
 
-use super::sidecar::{self, JobCtx, JobError};
+use super::sidecar::{JobCtx, JobError};
 use super::{
-    db, item_dir, load_pending_summary, mincer_root, record, summarize, toast, transcribe, webpage, youtube, ActiveJob,
-    MincerDoneEvent, MincerErrorEvent, MincerItem, MincerJobOptions, MincerJobs, MincerRecording, EVENT_CHANGED,
-    EVENT_DONE, EVENT_ERROR,
+    db, item_dir, load_pending_summary, mincer_root, record, study, summarize, toast, transcribe, webpage, youtube,
+    ytdlp, ActiveJob, MincerDoneEvent, MincerErrorEvent, MincerItem, MincerJobOptions, MincerJobs, MincerRecording,
+    EVENT_CHANGED, EVENT_DONE, EVENT_ERROR,
 };
 
 // Nada roda antes do on_startup marcar os 'running' antigos como interrompidos,
@@ -104,6 +105,15 @@ async fn run_and_finish(ctx: JobCtx, force_summary: bool) {
     let result = run_item(&ctx, force_summary).await;
     let app = ctx.app.clone();
     let id = ctx.item_id.clone();
+    // O estudo de vídeo não guarda o áudio do YouTube nem num fim sem sucesso
+    // (os outros itens o guardam para a retomada). Feito antes de soltar o job:
+    // nada do item roda de novo enquanto a pasta é limpa.
+    let is_study = || {
+        db::get_item(&app, &id)
+            .ok()
+            .flatten()
+            .is_some_and(|item| item.kind == study::KIND)
+    };
     match result {
         Ok(()) => {
             log_err(db::set_finished(&app, &id, "done", None));
@@ -115,6 +125,9 @@ async fn run_and_finish(ctx: JobCtx, force_summary: bool) {
             // No Quit o item já voltou para a fila: não marca como cancelado.
             if db::get_status(&app, &id).ok().flatten().as_deref() == Some("running") {
                 log_err(db::set_finished(&app, &id, "cancelled", Some("Cancelled.")));
+                if is_study() {
+                    study::discard_item_audio(&app, &id).await;
+                }
                 emit_error(&app, &id, "Cancelled.", true);
             }
         }
@@ -122,6 +135,9 @@ async fn run_and_finish(ctx: JobCtx, force_summary: bool) {
         Err(JobError::Failed(_)) if SHUTTING_DOWN.load(Ordering::SeqCst) => {}
         Err(JobError::Failed(message)) => {
             log_err(db::set_finished(&app, &id, "error", Some(&message)));
+            if is_study() {
+                study::discard_item_audio(&app, &id).await;
+            }
             emit_error(&app, &id, &message, false);
             notify(&app, &id, Err(&message));
         }
@@ -147,24 +163,38 @@ fn notify(app: &AppHandle, id: &str, result: Result<(), &str>) {
         .filter(|t| !t.is_empty())
         .unwrap_or_else(|| "item".to_string());
     let title = truncate_chars(&title, NOTIFY_TITLE_CHARS);
+    if item.as_ref().is_some_and(|i| i.kind == study::KIND) {
+        // O Library mostra o resultado na linha do vídeo: o toast só sai com a
+        // janela principal fora de foco.
+        let focused = app
+            .get_webview_window("main")
+            .is_some_and(|window| window.is_focused().unwrap_or(false));
+        if !focused {
+            let error = result.err().map(error_body);
+            let (heading, body) = study::toast_text(app, id, &title, error.as_deref());
+            toast(app, &heading, &body);
+        }
+        return;
+    }
     let is_capture = item.as_ref().is_some_and(|i| i.kind == "web_capture");
     let (heading, body) = match result {
         Ok(()) => (
             format!("Mincer: {} is ready", title),
             if is_capture { "Text captured." } else { "Summary is ready." }.to_string(),
         ),
-        Err(message) => {
-            let body = if message == "OPENROUTER_KEY_MISSING" {
-                "Add your OpenRouter key in Settings.".to_string()
-            } else {
-                // Só a frase: o detalhe técnico (depois da linha em branco) fica no app.
-                let sentence = message.split("\n\n").next().unwrap_or(message);
-                truncate_chars(sentence, NOTIFY_ERROR_CHARS)
-            };
-            (format!("Mincer: {} failed", title), body)
-        }
+        Err(message) => (format!("Mincer: {} failed", title), error_body(message)),
     };
     toast(app, &heading, &body);
+}
+
+fn error_body(message: &str) -> String {
+    if message == "OPENROUTER_KEY_MISSING" {
+        "Add your OpenRouter key in Settings.".to_string()
+    } else {
+        // Só a frase: o detalhe técnico (depois da linha em branco) fica no app.
+        let sentence = message.split("\n\n").next().unwrap_or(message);
+        truncate_chars(sentence, NOTIFY_ERROR_CHARS)
+    }
 }
 
 pub(crate) fn enqueue_and_start(app: &AppHandle, id: &str, force_summary: bool) -> Result<(), String> {
@@ -192,12 +222,12 @@ pub(crate) fn is_pdf_path(path: &str) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
 }
 
-fn openrouter_key(app: &AppHandle) -> Result<String, JobError> {
+pub(crate) fn openrouter_key(app: &AppHandle) -> Result<String, JobError> {
     crate::read_key(app, "openrouter_key")
         .ok_or_else(|| JobError::Failed("OPENROUTER_KEY_MISSING".into()))
 }
 
-fn transcription_model(item: &MincerItem) -> Result<String, JobError> {
+pub(crate) fn transcription_model(item: &MincerItem) -> Result<String, JobError> {
     non_empty(&item.transcription_model)
         .map(str::to_string)
         .ok_or_else(|| JobError::Failed("Choose a transcription model in Settings.".into()))
@@ -254,7 +284,7 @@ async fn extract_text(ctx: &JobCtx, item: &MincerItem) -> Result<String, JobErro
         "youtube" => {
             let model = transcription_model(item)?;
             let key = openrouter_key(app)?;
-            let yt_dlp = sidecar::resolve("yt-dlp")?;
+            let yt_dlp = ytdlp::resolve(app)?;
             let dir = item_dir(app, &ctx.item_id)?;
             if !dir.join("yt_audio.done").exists() {
                 if let Some(title) = youtube::fetch_title(ctx, &yt_dlp, source).await {
@@ -290,6 +320,9 @@ async fn run_item(ctx: &JobCtx, force_summary: bool) -> Result<(), JobError> {
     let app = &ctx.app;
     let item = db::get_item(app, &ctx.item_id)?
         .ok_or_else(|| JobError::Failed("Item not found.".into()))?;
+    if item.kind == study::KIND {
+        return study::run(ctx, &item).await;
+    }
 
     let mut transcript = item.transcript.clone().unwrap_or_default();
     if transcript.trim().is_empty() {
@@ -311,7 +344,7 @@ async fn run_item(ctx: &JobCtx, force_summary: bool) -> Result<(), JobError> {
         };
         let key = openrouter_key(app)?;
         ctx.progress("summarizing", 0, 0);
-        let summary = summarize::summarize(ctx, &key, model, prompt, &transcript).await?;
+        let summary = summarize::summarize(ctx, &key, model, prompt, &transcript, None).await?;
         match &pending {
             Some(options) => db::set_summary_with_options(app, &ctx.item_id, &summary, options)?,
             None => db::set_summary(app, &ctx.item_id, &summary)?,
@@ -348,6 +381,11 @@ pub(crate) fn delete(app: &AppHandle, id: &str) -> Result<(), String> {
         && db::get_status(app, id)?.as_deref() == Some("running")
     {
         return Err("Cancel the job before deleting this item.".to_string());
+    }
+    // O id vem da tela: só o de um item que existe vira caminho no disco, e
+    // nunca sai da pasta do Mincer.
+    if db::get_status(app, id)?.is_none() {
+        return Ok(());
     }
     // A pasta sai antes da linha: uma pasta com áudio que sobrasse sem a linha
     // voltaria no boot como "Recovered recording". Se ela não sai (arquivo
@@ -444,6 +482,11 @@ pub async fn on_startup(app: AppHandle) {
         }
     }
 
+    // Nenhum item roda ainda: o áudio de um estudo de vídeo interrompido (ou de
+    // volta à fila no Quit) sai do disco; a retomada baixa de novo.
+    let study_ids: HashSet<String> = db::list_study_items(&app)
+        .map(|rows| rows.into_iter().map(|row| row.id).collect())
+        .unwrap_or_default();
     match (mincer_root(&app), db::item_ids(&app)) {
         (Ok(root), Ok(ids)) => {
             let blocking_app = app.clone();
@@ -454,7 +497,14 @@ pub async fn on_startup(app: AppHandle) {
                 for entry in entries.flatten() {
                     let name = entry.file_name().to_string_lossy().to_string();
                     let path = entry.path();
-                    if name == "recording" || ids.contains(&name) || !path.is_dir() {
+                    if name == "recording" || !path.is_dir() {
+                        continue;
+                    }
+                    if study_ids.contains(&name) {
+                        study::discard_audio(&path);
+                        continue;
+                    }
+                    if ids.contains(&name) {
                         continue;
                     }
                     // Pasta com áudio nunca é apagada aqui.

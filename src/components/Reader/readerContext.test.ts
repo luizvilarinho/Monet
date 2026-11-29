@@ -83,4 +83,31 @@ describe('buildReaderContext', () => {
     expect(output).toContain('- [41%, 2026-11-20] "une vieille malle"')
     expect(output.endsWith('Language teacher (on)')).toBe(true)
   })
+
+  it('with the labels of a video, only the two names change', () => {
+    const labels = { source: 'Video', text: 'Transcript on screen' }
+    const output = buildReaderContext({ ...INPUT, highlights: [], positionLabel: '00:21–01:24 of 02:42', labels })
+    expect(output).toBe(
+      [
+        "[Reading context — automatically attached; reflects the user's reading session at the moment this message was sent. Not visible to the user.]",
+        'Video: "La Maison des dunes"',
+        'Position: 00:21–01:24 of 02:42',
+        '',
+        `Transcript on screen: ${PAGE_TEXT}`,
+      ].join('\n'),
+    )
+    expect(buildReaderContext({ ...INPUT, bookAuthor: 'Atelier Ardoise', labels })).toContain(
+      'Video: "La Maison des dunes" by Atelier Ardoise',
+    )
+  })
+
+  it('with the labels and no text, the line does not speak of a scanned PDF', () => {
+    const output = buildReaderContext({
+      ...INPUT,
+      pageText: '',
+      labels: { source: 'Video', text: 'Transcript on screen' },
+    })
+    expect(output).toContain('Transcript on screen: unavailable.')
+    expect(output).not.toContain('PDF')
+  })
 })

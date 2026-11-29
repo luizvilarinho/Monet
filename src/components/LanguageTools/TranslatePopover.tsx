@@ -78,6 +78,12 @@ export interface TranslatePopoverProps {
   // marcada): fecha sozinho com Esc e clique fora, como o de um item, mas guarda
   // como "Add to vocabulary".
   standalone?: boolean
+  // O topo útil da janela do app (coordenadas da janela): o popover nunca fica
+  // acima dele, nem ao abrir nem ao ser movido ou redimensionado. No vídeo, a base
+  // da faixa de controles (o player nunca fica coberto). Sem ele, a margem.
+  minTop?: number
+  // O que o leitor abre: "book" (padrão) ou "video", no rótulo da língua.
+  sourceNoun?: 'book' | 'video'
 }
 
 type Phase = 'loading' | 'done' | 'error' | 'no_key'
@@ -159,7 +165,10 @@ export function TranslatePopover({
   rootRef,
   savedItem = false,
   standalone = false,
+  minTop,
+  sourceNoun = 'book',
 }: TranslatePopoverProps) {
+  const sourceLanguageLabel = sourceNoun === 'video' ? 'Video language' : 'Book language'
   const term = text.replace(/\s+/g, ' ').trim()
   const context = sentence.replace(/\s+/g, ' ').trim()
   const kind = classifySelection(term, context)
@@ -259,7 +268,7 @@ export function TranslatePopover({
     const viewport = currentViewport()
     if (saved) {
       reservedRef.current = false
-      applyGeometry(el, clampToViewport(saved, viewport))
+      applyGeometry(el, clampToViewport(saved, viewport, minTop))
       return
     }
     // Medida antes de soltar a altura: o lugar da janela que estava com a altura reservada.
@@ -269,7 +278,7 @@ export function TranslatePopover({
     el.style.maxHeight = ''
     if (phase === 'loading' && wide) {
       const reserved = estimatePassageHeight(term.length)
-      const placed = placeFloatingPanel(anchor, { width: el.offsetWidth, height: reserved }, viewport)
+      const placed = placeFloatingPanel(anchor, { width: el.offsetWidth, height: reserved }, viewport, undefined, minTop)
       const cap = Math.min(DEFAULT_MAX_HEIGHT_PX, placed.maxHeight)
       el.style.left = `${placed.left}px`
       el.style.top = `${placed.top}px`
@@ -286,6 +295,7 @@ export function TranslatePopover({
         el.offsetHeight,
         anchor,
         viewport,
+        minTop,
       )
       el.style.top = `${next.top}px`
       el.style.maxHeight = `${next.maxHeight}px`
@@ -295,6 +305,8 @@ export function TranslatePopover({
       anchor,
       { width: el.offsetWidth, height: el.offsetHeight },
       viewport,
+      undefined,
+      minTop,
     )
     el.style.left = `${placed.left}px`
     el.style.top = `${placed.top}px`
@@ -313,6 +325,7 @@ export function TranslatePopover({
     wide,
     saved,
     term.length,
+    minTop,
   ])
 
   // A janela do app mudou de tamanho com o popover aberto: a geometria gravada é
@@ -321,11 +334,11 @@ export function TranslatePopover({
     if (!open || !saved) return
     const onResize = () => {
       const el = rootRef.current
-      if (el) applyGeometry(el, clampToViewport(saved, currentViewport()))
+      if (el) applyGeometry(el, clampToViewport(saved, currentViewport(), minTop))
     }
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
-  }, [open, saved, rootRef])
+  }, [open, saved, rootRef, minTop])
 
   if (!open) return null
 
@@ -362,8 +375,8 @@ export function TranslatePopover({
     const viewport = currentViewport()
     const next =
       gesture.mode === 'move'
-        ? applyMove(gesture.start, dx, dy, viewport)
-        : applyResize(gesture.start, gesture.mode, dx, dy, viewport)
+        ? applyMove(gesture.start, dx, dy, viewport, minTop)
+        : applyResize(gesture.start, gesture.mode, dx, dy, viewport, minTop)
     gesture.last = next
     applyGeometry(el, next)
   }
@@ -593,11 +606,11 @@ export function TranslatePopover({
           {editingLanguages ? (
             <div className={styles.languages}>
               <label className={styles.languageField}>
-                Book language
+                {sourceLanguageLabel}
                 <select
                   value={sourceLanguage}
                   onChange={(e) => onChangeBookLanguage(e.target.value)}
-                  aria-label="Book language"
+                  aria-label={sourceLanguageLabel}
                 >
                   {languageOptions(sourceLanguage).map((code) => (
                     <option key={code} value={code}>

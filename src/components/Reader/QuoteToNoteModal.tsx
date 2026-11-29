@@ -42,6 +42,8 @@ interface QuoteModeProps {
   // Checkbox "Send future quotes from this book here" do sucesso: vincula a
   // nota ao livro ao fechar o modal.
   onLinkNote: (notebookId: string, noteId: string) => void
+  // De onde vem a citação: os textos falam em "book" (padrão) ou em "video".
+  sourceNoun?: 'book' | 'video'
 }
 
 // Modo "escolher destino": os mesmos dois passos (caderno e nota, ou nota nova
@@ -105,6 +107,7 @@ export function QuoteToNoteModal(props: QuoteToNoteModalProps) {
   } = props
   // Os campos da citação só existem no modo de sempre.
   const quote = props.onPickDestination ? null : props
+  const sourceNoun = quote?.sourceNoun ?? 'book'
   const [stage, setStage] = useState<Stage>(() => initialStage(notebooks.length))
   const [newNotebookName, setNewNotebookName] = useState('')
   const [newNoteTitle, setNewNoteTitle] = useState('')
@@ -483,7 +486,7 @@ export function QuoteToNoteModal(props: QuoteToNoteModalProps) {
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleConfirmNewNoteTitle(notebookId)
             }}
-            placeholder={quote ? 'e.g.: Quotes from this book' : 'Note title'}
+            placeholder={quote ? `e.g.: Quotes from this ${sourceNoun}` : 'Note title'}
             aria-label="New note title"
             aria-invalid={!!titleError}
           />
@@ -559,7 +562,7 @@ export function QuoteToNoteModal(props: QuoteToNoteModalProps) {
               checked={sendHere}
               onChange={(e) => setSendHere(e.target.checked)}
             />
-            Send future quotes from this book here
+            Send future quotes from this {sourceNoun} here
           </label>
           <div className={styles.footerActions}>
             <button
