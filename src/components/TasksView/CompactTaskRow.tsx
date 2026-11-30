@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties, type MouseEvent } from 'react'
-import { CalendarBlank, Flag, Sun, Target } from '@phosphor-icons/react'
+import { ArrowBendDownRight, CalendarBlank, Flag, Sun, Target } from '@phosphor-icons/react'
 import {
   deadlineMarkOn,
   formatDateLong,
@@ -8,7 +8,9 @@ import {
   isDone,
   isOpen,
   overdueKind,
+  parentTaskOf,
   statusColor,
+  taskTitleLabel,
 } from '../../lib/tasks'
 import type { Task } from '../../types'
 import { useTasksEnv } from './TasksEnv'
@@ -16,7 +18,8 @@ import styles from './CompactTaskRow.module.css'
 
 // Linha compacta de task do Month (grade, bandeja e popover do dia): filete do
 // projeto na borda esquerda, quadrado de status e título; à direita só o que
-// existe (My Day, important e o Target do deadline). Nada além disso.
+// existe (My Day, important e o Target do deadline). Nada além disso, salvo o
+// ↳ de subtask antes do título (a pai vai no tooltip).
 interface CompactTaskRowProps {
   task: Task
   todayKey: string
@@ -55,7 +58,8 @@ export function CompactTaskRow({
   onMouseDown,
   onHoverChange,
 }: CompactTaskRowProps) {
-  const { statuses } = useTasksEnv()
+  const { statuses, taskByNoteId } = useTasksEnv()
+  const parent = parentTaskOf(task, taskByNoteId)
   // O React não dispara mouseleave numa linha que desmonta sob o mouse (concluir,
   // apagar, reagendar por teclado, fechar o popover): sem avisar o pai, o hover
   // dele ficaria preso nessa task.
@@ -95,7 +99,7 @@ export function CompactTaskRow({
       data-task-id={task.id}
       role="button"
       tabIndex={0}
-      title={task.title}
+      title={parent ? `${taskTitleLabel(parent)} › ${task.title}` : task.title}
       onClick={onSelect}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && e.target === e.currentTarget) onSelect(e)
@@ -119,6 +123,7 @@ export function CompactTaskRow({
       }
     >
       <span className={styles.sq} aria-hidden />
+      {parent && <ArrowBendDownRight className={styles.origin} size={11} aria-hidden />}
       <span className={styles.body}>
         <span className={styles.title} data-row-title>
           {task.title}

@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { MetadataDef, TaskStatusDef, TaskView, TaskViewConfig } from '../../types'
+import type { MetadataDef, Task, TaskStatusDef, TaskView, TaskViewConfig } from '../../types'
 import { BUILTIN_STATUS_DEFS, type TodosInfo } from '../../lib/tasks'
 
 // Estado compartilhado das visões de Tasks (registro de status, visões
@@ -29,6 +29,11 @@ export interface TasksEnv {
   onSetProjectColor: (notebookId: string, color: string | null) => void
   // Notas TODOS por id (pai ausente daqui = sem TODOS).
   todosById: Map<string, TodosInfo>
+  // Task pela nota-corpo (origem de subtask: o chip da task pai no card).
+  taskByNoteId: Map<string, Task>
+  // Abre a task pai de uma subtask pelo mesmo caminho do clique no card (modal
+  // nas visões em quadro, editor na List), sem sair da área Tasks.
+  onOpenParentTask: (task: Task) => void
   onOpenNote: (noteId: string) => void
   // Cria uma nota TODOS no caderno e devolve o id.
   onCreateTodos: (notebookId: string, title: string) => Promise<string>
@@ -53,6 +58,8 @@ export const DEFAULT_TASKS_ENV: TasksEnv = {
   onMoveTaskToProject: noop,
   onSetProjectColor: noop,
   todosById: new Map(),
+  taskByNoteId: new Map(),
+  onOpenParentTask: noop,
   onOpenNote: noop,
   onCreateTodos: () => Promise.reject(new Error('TODOS cannot be created here.')),
 }

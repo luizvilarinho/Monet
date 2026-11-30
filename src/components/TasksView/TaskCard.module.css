@@ -257,6 +257,13 @@
   color: var(--accent);
 }
 
+/* Chip da task pai (subtask): tem prioridade no encolhimento sobre projeto e TODOS. */
+.origin {
+  flex-shrink: 0;
+  max-width: 50%;
+  min-width: 3ch;
+}
+
 .ellipsis {
   min-width: 0;
   overflow: hidden;

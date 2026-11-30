@@ -47,6 +47,10 @@ interface TaskModalEditorProps {
   onCreateMetadataDef: (name: string, type: MetadataType) => Promise<MetadataDef>
   onManageMetadata: (focusId?: string) => void
   sourceNoteExists: boolean
+  // Origem: título da task pai ou da nota (botão "From:") e, em subtask, o
+  // nome da pai no cabeçalho.
+  sourceTitle?: string
+  originName?: string
   onOpenSourceNote: () => void
   onOpenTodos: (noteId: string) => void
   onCreateTodos: (notebookId: string, title: string) => Promise<string>
@@ -80,6 +84,8 @@ export function TaskModalEditor({
   onCreateMetadataDef,
   onManageMetadata,
   sourceNoteExists,
+  sourceTitle,
+  originName,
   onOpenSourceNote,
   onOpenTodos,
   onCreateTodos,
@@ -111,6 +117,8 @@ export function TaskModalEditor({
       onOpenTodos={onOpenTodos}
       onCreateTodos={onCreateTodos}
       sourceNoteExists={sourceNoteExists}
+      sourceTitle={sourceTitle}
+      sourceIsTask={!!originName}
       onUpdate={onUpdate}
       onMove={onMove}
       onOpenSourceNote={onOpenSourceNote}
@@ -140,6 +148,7 @@ export function TaskModalEditor({
         key={note.id}
         notebookName={notebookName}
         subjectName={subjectName}
+        originName={originName}
         title={note.title}
         onTitleChange={(title) => {
           onNoteChange({ title })

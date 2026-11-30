@@ -39,6 +39,10 @@ interface TaskPropertiesBarProps {
   // Cria a TODOS no caderno e devolve o id (a task é vinculada a ela).
   onCreateTodos: (notebookId: string, title: string) => Promise<string>
   sourceNoteExists: boolean
+  // Título da origem (task pai ou nota), para o botão dizer de onde a task vem.
+  sourceTitle?: string
+  // A origem é a task pai (subtask), não uma nota comum: muda o texto do tooltip.
+  sourceIsTask?: boolean
   onUpdate: (patch: TaskPatch) => void
   onMove: (project: ProjectChoice) => void
   onOpenSourceNote: () => void
@@ -58,6 +62,8 @@ export function TaskPropertiesBar({
   onOpenTodos,
   onCreateTodos,
   sourceNoteExists,
+  sourceTitle,
+  sourceIsTask = false,
   onUpdate,
   onMove,
   onOpenSourceNote,
@@ -85,9 +91,18 @@ export function TaskPropertiesBar({
         </span>
         <span className={styles.spacer} />
         {sourceNoteExists && (
-          <button type="button" className={styles.link} onClick={onOpenSourceNote}>
+          <button
+            type="button"
+            className={`${styles.link} ${styles.sourceLink}`}
+            title={
+              sourceTitle ? `Open ${sourceIsTask ? 'parent task' : 'source note'}: ${sourceTitle}` : undefined
+            }
+            onClick={onOpenSourceNote}
+          >
             <ArrowSquareOut size={13} aria-hidden />
-            Open source note
+            <span className={styles.sourceText}>
+              {sourceTitle ? `From: ${sourceTitle}` : 'Open source note'}
+            </span>
           </button>
         )}
         <button

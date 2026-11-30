@@ -1,5 +1,6 @@
 import { Fragment, useState, type CSSProperties } from 'react'
 import {
+  ArrowBendDownRight,
   ArrowClockwise,
   CalendarBlank,
   Checks,
@@ -20,10 +21,12 @@ import {
   isDone,
   isOpen,
   overdueKind,
+  parentTaskOf,
   scheduledAfterDeadline,
   SNOOZE_OPTIONS,
   statusColor,
   statusName,
+  taskTitleLabel,
   todosTitleOf,
   type ChecklistProgress,
   type SnoozeKind,
@@ -34,7 +37,8 @@ import styles from './TaskCard.module.css'
 
 // Card de task das visões de Tasks (List, Today, Week, Kanban, Projects,
 // TODOS, Review): bloco de status sólido no topo, deadline à direita, título,
-// "Projeto | TODOS", metadados key/value e um rodapé com datas, checklist,
+// "Projeto | TODOS | ↳ task pai" (o último só em subtask), metadados
+// key/value e um rodapé com datas, checklist,
 // reagendamentos e ações. Na List vira uma linha (ver `list`), e o status só
 // aparece quando não é o padrão (To do). Datas relativas ("Tomorrow"), com a
 // data completa no title.
@@ -99,7 +103,7 @@ export function TaskCard({
   planned = false,
   onTogglePlan,
 }: TaskCardProps) {
-  const { statuses, metadataDefs, todosById, onOpenNote } = useTasksEnv()
+  const { statuses, metadataDefs, todosById, taskByNoteId, onOpenNote, onOpenParentTask } = useTasksEnv()
   const [snoozeOpen, setSnoozeOpen] = useState(false)
   const open = isOpen(task)
   const late = overdueKind(task, todayKey)
@@ -107,6 +111,7 @@ export function TaskCard({
   const elapsed =
     task.status === 'doing' && task.doingSince !== null ? formatElapsed(Date.now() - task.doingSince) : null
   const todos = showTodos ? todosTitleOf(task, todosById) : null
+  const parent = parentTaskOf(task, taskByNoteId)
   const metadata = visibleMetadata(task, metadataDefs)
   const scheduled =
     showScheduled && task.scheduledDate && task.scheduledDate !== task.dueDate ? task.scheduledDate : null
@@ -294,7 +299,7 @@ export function TaskCard({
           </span>
           {list && dueEl}
         </div>
-        {(list || projectName || todos) && (
+        {(list || projectName || todos || parent) && (
           <div className={styles.ctx}>
             {list && task.status !== 'todo' && statusEl}
             {doDateEl}
@@ -324,6 +329,26 @@ export function TaskCard({
                 <Checks size={11} aria-hidden />
                 <span className={styles.ellipsis}>{todos}</span>
               </button>
+            )}
+            {parent && (
+              <>
+                {(projectName || todos) && <span className={styles.sep}>|</span>}
+                <button
+                  type="button"
+                  className={`${styles.todos} ${styles.origin} ${list ? styles.todosList : ''}`}
+                  title={`Open parent task: ${taskTitleLabel(parent)}`}
+                  aria-label={`Open parent task: ${taskTitleLabel(parent)}`}
+                  // Não inicia o arraste do card nem abre a task.
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onOpenParentTask(parent)
+                  }}
+                >
+                  <ArrowBendDownRight size={11} aria-hidden />
+                  <span className={styles.ellipsis}>{taskTitleLabel(parent)}</span>
+                </button>
+              </>
             )}
             {deadlinesCell && postponedEl}
             {deadlinesCell && importantEl}

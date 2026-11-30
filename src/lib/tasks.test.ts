@@ -18,11 +18,13 @@ import {
   isInProgress,
   isOverdue,
   openDeadlinesByDay,
+  parentTaskOf,
   planCellOf,
   reschedulePatch,
   splitDoneWindow,
   summaryMatches,
   taskBucket,
+  taskTitleLabel,
   uncheckChecklist,
   undoPatch,
   uniqueName,
@@ -598,5 +600,31 @@ describe('Move deadline too na barra de Undo', () => {
       dueDate: '2026-11-23',
       rescheduleCount: 2,
     })
+  })
+})
+
+describe('origem da subtask', () => {
+  const parent = task({ title: 'precontratoweb', noteId: 'body-parent' })
+  const byNote = new Map([[parent.noteId!, parent]])
+
+  it('origem na nota-corpo de outra task devolve a task pai', () => {
+    const child = task({ sourceNoteId: 'body-parent' })
+    expect(parentTaskOf(child, byNote)).toBe(parent)
+  })
+
+  it('sem origem ou com origem em nota comum não tem pai', () => {
+    expect(parentTaskOf(task({ sourceNoteId: null }), byNote)).toBeNull()
+    expect(parentTaskOf(task({ sourceNoteId: 'plain-note' }), byNote)).toBeNull()
+  })
+
+  it('a própria nota-corpo como origem não conta como pai', () => {
+    expect(parentTaskOf({ ...parent, sourceNoteId: 'body-parent' }, new Map([['body-parent', parent]]))).toBeNull()
+    const self = task({ noteId: 'n-self', sourceNoteId: 'n-self' })
+    expect(parentTaskOf(self, new Map([['n-self', self]]))).toBeNull()
+  })
+
+  it('título vazio vira "Untitled"', () => {
+    expect(taskTitleLabel(task({ title: '  ' }))).toBe('Untitled')
+    expect(taskTitleLabel(task({ title: ' pré ' }))).toBe('pré')
   })
 })

@@ -200,6 +200,7 @@ import {
   isTaskBodyNote,
   isTasksSubject,
   normalizeName,
+  parentTaskOf,
   QUICK_NOTES_NAME,
   rewriteTaskRefItemTitle,
   splitPipeTitle,
@@ -210,6 +211,7 @@ import {
   taskProgressByNotebook,
   taskRefIds,
   tasksSubjectId,
+  taskTitleLabel,
   todosProgressByNote,
   uncheckChecklist,
   type ProjectChoice,
@@ -815,6 +817,11 @@ function App() {
     )
   }, [todosKey])
   const todosOptions = useMemo(() => [...todosById.values()], [todosById])
+  // Task pela nota-corpo: origem de subtask (chip no card, "From:" no modal).
+  const taskByNoteId = useMemo(
+    () => new Map(tasks.flatMap((t) => (t.noteId ? [[t.noteId, t] as const] : []))),
+    [tasks]
+  )
   const todosTemplate = noteTypes.types.find((t) => t.id === TODOS_TYPE_ID)?.template ?? TODOS_DEFAULT_TEMPLATE
 
   // Nota TODOS nova no caderno, com o template do tipo; devolve o id.
@@ -1731,6 +1738,28 @@ function App() {
     [notes, handleNavigateToNote]
   )
 
+  // Task pai de uma subtask (chip do card e "From:"): como o clique no card da
+  // pai, sem sair da área Tasks (modal nas visões em quadro, editor na List).
+  // Fora da área Tasks, abre a nota-corpo dela no caderno.
+  const openParentTask = useCallback(
+    (parent: Task) => {
+      if (tasksBoardOpen) openTaskModal(parent)
+      else if (tasksViewOpen) void selectTask(parent)
+      else if (parent.noteId) handleNoteLinkNavigation(parent.noteId)
+    },
+    [tasksBoardOpen, tasksViewOpen, openTaskModal, selectTask, handleNoteLinkNavigation]
+  )
+
+  // ↗ de uma task dentro do modal do quadro: troca a task do modal em vez de
+  // mandar para a List (o `openTask` troca a visão e a grava como lembrada).
+  const openTaskInBoardModal = useCallback(
+    (id: string) => {
+      const task = tasksById.get(id)
+      if (task) openTaskModal(task)
+    },
+    [tasksById, openTaskModal]
+  )
+
   const activeNote = useMemo(
     () => notes.find((n) => n.id === activeId) ?? null,
     [notes, activeId]
@@ -2039,7 +2068,7 @@ function App() {
     () => ({
       tasksById,
       todayKey: today,
-      onOpenTask: openTask,
+      onOpenTask: tasksBoardOpen ? openTaskInBoardModal : openTask,
       notebooks: orderedNotebooks,
       onToggleTask: handleToggleLinkedTask,
       checklist: taskChecklist,
@@ -2065,6 +2094,8 @@ function App() {
       tasksById,
       today,
       openTask,
+      openTaskInBoardModal,
+      tasksBoardOpen,
       orderedNotebooks,
       handleToggleLinkedTask,
       taskChecklist,
@@ -2147,6 +2178,18 @@ function App() {
     () => (activeId ? tasks.find((t) => t.noteId === activeId) ?? null : null),
     [tasks, activeId]
   )
+
+  // Origem da task para o modal: `sourceTitle` (botão "From:") é o título da task
+  // pai ou da nota; `originName` (cabeçalho) só existe em subtask.
+  const sourceLabels = (task: Task | null): { sourceTitle?: string; originName?: string } => {
+    if (!task?.sourceNoteId) return {}
+    const parent = parentTaskOf(task, taskByNoteId)
+    if (parent) return { sourceTitle: taskTitleLabel(parent), originName: taskTitleLabel(parent) }
+    const note = notes.find((n) => n.id === task.sourceNoteId)
+    return note ? { sourceTitle: note.title.trim() || 'Untitled' } : {}
+  }
+  const activeSource = sourceLabels(activeTask)
+  const modalSource = sourceLabels(noteTaskModalTask ?? null)
 
   // Toda abertura de task entra no Opened today: nota-corpo no editor (lista do
   // caderno, área Tasks, Ctrl+P, quadros) ou modal aberto de dentro de uma nota.
@@ -4340,6 +4383,8 @@ function App() {
     onMoveTaskToProject: (taskId, notebookId) => void moveProjectTask(taskId, { notebookId }),
     onSetProjectColor: (notebookId, color) => void setNotebookColor(notebookId, color),
     todosById,
+    taskByNoteId,
+    onOpenParentTask: openParentTask,
     onOpenNote: handleNoteLinkNavigation,
     onCreateTodos: createTodosNote,
   }
@@ -4375,6 +4420,7 @@ function App() {
       viewStateKey={activeNote.id}
       notebookName={notebooks.find((nb) => nb.id === activeNote.notebookId)?.name}
       subjectName={effectiveSubjects.find(s => s.id === activeNote.subjectId)?.name}
+      originName={activeSource.originName}
       title={activeNote.title}
       onTitleChange={(title) => {
         updateActive({ title })
@@ -4484,10 +4530,14 @@ function App() {
           sourceNoteExists={
             activeTask.sourceNoteId !== null && notes.some((n) => n.id === activeTask.sourceNoteId)
           }
+          sourceTitle={activeSource.sourceTitle}
+          sourceIsTask={!!activeSource.originName}
           onUpdate={(patch) => void updateTask(activeTask.id, patch)}
           onMove={(project) => void moveProjectTask(activeTask.id, project)}
           onOpenSourceNote={() => {
-            if (activeTask.sourceNoteId) handleNoteLinkNavigation(activeTask.sourceNoteId)
+            const parent = parentTaskOf(activeTask, taskByNoteId)
+            if (parent) openParentTask(parent)
+            else if (activeTask.sourceNoteId) handleNoteLinkNavigation(activeTask.sourceNoteId)
           }}
           onDelete={() => void deleteProjectTasks([activeTask.id])}
           metadataDefs={metadata.defs}
@@ -5330,6 +5380,8 @@ function App() {
               noteTaskModalTask.sourceNoteId !== null &&
               notes.some((n) => n.id === noteTaskModalTask.sourceNoteId)
             }
+            sourceTitle={modalSource.sourceTitle}
+            originName={modalSource.originName}
             onOpenSourceNote={() => {
               setNoteTaskModalId(null)
               if (noteTaskModalTask?.sourceNoteId) {

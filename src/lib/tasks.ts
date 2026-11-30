@@ -255,6 +255,18 @@ export function todosTitleOf(t: Task, todosById: Map<string, TodosInfo>): string
   return info ? info.title.trim() || 'Untitled' : null
 }
 
+// Task pai de uma subtask: a task cuja nota-corpo é a origem (`sourceNoteId`)
+// desta. Origem em nota comum, sem origem ou a própria nota-corpo = null.
+export function parentTaskOf(t: Task, taskByNoteId: Map<string, Task>): Task | null {
+  if (!t.sourceNoteId) return null
+  const parent = taskByNoteId.get(t.sourceNoteId)
+  return parent && parent.id !== t.id ? parent : null
+}
+
+export function taskTitleLabel(t: Task): string {
+  return t.title.trim() || 'Untitled'
+}
+
 // Texto da busca: título ou título da TODOS, sem diferenciar maiúsculas/acentos.
 export function matchesSearch(t: Task, search: string, todosById: Map<string, TodosInfo>): boolean {
   const q = normalizeName(search.trim())

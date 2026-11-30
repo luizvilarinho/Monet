@@ -73,6 +73,8 @@ import { normalizeName, type ProjectChoice } from '../../lib/tasks'
 export interface EditorProps {
   notebookName?: string
   subjectName?: string
+  // Task pai, quando a nota é a nota-corpo de uma subtask (`› pai` no cabeçalho).
+  originName?: string
   title: string
   onTitleChange: (value: string) => void
   tags: string[]
@@ -191,6 +193,7 @@ function extractImageFile(items: ArrayLike<DataTransferItem> | null | undefined)
 export function Editor({
   notebookName,
   subjectName,
+  originName,
   title,
   onTitleChange,
   tags,
@@ -1169,7 +1172,7 @@ export function Editor({
     <div className={styles.editor} data-note-editor>
       {notebookName && (
         <span className={styles.notebookLabel}>
-          {notebookName}{subjectName ? ` | ${subjectName}` : ''}
+          {notebookName}{subjectName ? ` | ${subjectName}` : ''}{originName ? ` › ${originName}` : ''}
         </span>
       )}
       <div className={styles.titleRow}>
